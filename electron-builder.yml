@@ -46,7 +46,7 @@ linux:
       Comment: Launch Steam games with the SmartSteamEmu emulator
       Categories: Utility;Game;
       StartupWMClass: sse-linux
-  artifactName: ${productName}-${version}-x64.AppImage
+  artifactName: SmartSteamEmuLinux-${version}-${arch}.AppImage
 
 deb:
   depends:

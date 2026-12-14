@@ -23,6 +23,40 @@ exposes every option of the original launcher and keeps the configuration in a
 | **Steam aware** | Detects the Steam libraries, imports the installed games with their AppIDs, icons and executables, and verifies that `steam_api.dll` is still the original Valve signed file. |
 | **One AppImage** | `scripts/build-appimage.sh` builds a self contained AppImage – application **and** emulator payload included. |
 
+## Installing the AppImage
+
+Download `SmartSteamEmuLinux-<version>-x64.AppImage` from the
+[releases](https://github.com/Zukazukavik/granny-linux/releases) (or from the
+*Actions → Release* run of a pull request), then:
+
+```bash
+chmod +x SmartSteamEmuLinux-1.0.0-x64.AppImage
+./SmartSteamEmuLinux-1.0.0-x64.AppImage          # run it
+./SmartSteamEmuLinux-1.0.0-x64.AppImage --appimage-extract-and-run
+```
+
+The AppImage is self contained: it contains the Electron runtime, the launcher
+**and** the SmartSteamEmu binaries. It only needs Proton or Wine on the host.
+
+```
+squashfs-root/
+├── AppRun
+├── sse-linux                 ← the launcher executable
+├── sse-linux.desktop         ← desktop entry
+├── sse-linux.png             ← application icon
+└── resources/
+    ├── app.asar              ← main, preload and renderer bundles
+    └── smartsteamemu/        ← the SmartSteamEmu Windows payload
+        ├── SmartSteamLoader.exe
+        ├── SmartSteamLoader_x64.exe
+        ├── SmartSteamEmu.dll
+        ├── SmartSteamEmu64.dll
+        └── SmartSteamEmu/Plugins/…
+```
+
+The release workflow extracts the AppImage after every build and asserts that
+all of these paths exist, so a broken image can never reach a release.
+
 ## Building the AppImage
 
 ```bash
@@ -39,7 +73,7 @@ The script performs the whole pipeline:
 3. `npm run typecheck` + `npx vitest run` – type checks and runs the unit tests
 4. `npm run build` – builds the main, preload and renderer bundles
 5. `electron-builder --linux AppImage` – packages everything into
-   `dist/SmartSteamEmu Linux-1.0.0-x64.AppImage`
+   `dist/SmartSteamEmuLinux-1.0.0-x64.AppImage`
 
 Useful options:
 
