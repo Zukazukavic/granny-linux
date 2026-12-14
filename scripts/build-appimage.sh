@@ -111,10 +111,25 @@ if [[ -n "${ELECTRON_DIST:-}" ]]; then
   BUILDER_ARGS+=("-c.electronDist=$ELECTRON_DIST")
 fi
 if [[ $PUBLISH -eq 1 ]]; then
-  npx electron-builder "${BUILDER_ARGS[@]}" --publish always
-else
-  npx electron-builder "${BUILDER_ARGS[@]}"
+  BUILDER_ARGS+=(--publish always)
 fi
+
+# electron-builder downloads the Electron runtime and its packaging tools from
+# the GitHub release CDN, which is occasionally flaky – retry a few times
+# before giving up.
+attempt=1
+max_attempts=3
+while true; do
+  if npx electron-builder "${BUILDER_ARGS[@]}"; then
+    break
+  fi
+  if (( attempt >= max_attempts )); then
+    die "electron-builder failed after $attempt attempts"
+  fi
+  warn "electron-builder failed (attempt $attempt/$max_attempts) – retrying in 15s"
+  attempt=$((attempt + 1))
+  sleep 15
+done
 
 APPIMAGE="$(find dist -maxdepth 1 -name '*.AppImage' -print -quit)"
 if [[ -z "$APPIMAGE" ]]; then
