@@ -100,8 +100,13 @@ jobs:
             # The compiler colourises its output – the escape sequences would
             # break the search for the error lines.
             plain="$(sed -r 's/\x1b\[[0-9;]*m//g' "$log")"
-            for kind in error warning; do
-              block="$(printf '%s\n' "$plain" | grep -aE -A 10 "^${kind}(\\[|:)" | head -n 14)"
+            for kind in error warning test; do
+              case "$kind" in
+                error)   pattern='^error(\[|:)' ;;
+                warning) pattern='^warning(\[|:)' ;;
+                test)    pattern='panicked at|^failures:|^---- |assertion' ;;
+              esac
+              block="$(printf '%s\n' "$plain" | grep -aE -A 10 "$pattern" | head -n 14)"
               [[ -n "$block" ]] || continue
               message=""
               while IFS= read -r line; do
