@@ -162,7 +162,7 @@ pub const GAME_FIELDS: &[FieldDesc] = &[
         "SteamIdGeneration",
         "Steam ID generation",
         FieldKind::Choice,
-        &["GenerateRandom", "GenerateFixed", "Manual"],
+        &["Static", "Random", "PersonaName", "ip", "GenerateRandom"],
         "How the Steam id is created",
     ),
     field(
@@ -391,14 +391,14 @@ pub const GLOBAL_FIELDS: &[FieldDesc] = &[
         "SortBy",
         "Sort by",
         FieldKind::Choice,
-        &["SortByName", "SortByAppId", "SortByCategory", "SortByPath"],
+        &["SortByName", "SortByDateAdded"],
         "The sort order of the library",
     ),
     field(
         "GroupBy",
         "Group by",
         FieldKind::Choice,
-        &["GroupByNone", "GroupByCategory"],
+        &["GroupByNone", "GroupByType", "GroupByCategory"],
         "How the games are grouped",
     ),
     field(
@@ -468,7 +468,7 @@ pub const GLOBAL_FIELDS: &[FieldDesc] = &[
         "SteamIdGeneration",
         "Steam ID generation",
         FieldKind::Choice,
-        &["GenerateRandom", "GenerateFixed", "Manual"],
+        &["Static", "Random", "PersonaName", "ip", "GenerateRandom"],
         "How the Steam id is created",
     ),
     field(

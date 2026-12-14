@@ -239,6 +239,24 @@ fn load_game_draft(game: &GameEntry) -> BTreeMap<String, String> {
     draft
 }
 
+/// The index of a game in the library.
+///
+/// The library is sorted, therefore the position of a game is not the
+/// position of its entry in the configuration file.
+fn index_of_game(state: &UiState, game: &GameEntry) -> i32 {
+    let name = as_text(game.get("GameName"));
+    let app_id = as_number(game.get("AppId"));
+    state
+        .store
+        .games()
+        .iter()
+        .position(|entry| {
+            as_text(entry.get("GameName")) == name && as_number(entry.get("AppId")) == app_id
+        })
+        .map(|index| index as i32)
+        .unwrap_or(-1)
+}
+
 /// The `steam_api.dll` that belongs to an executable.
 fn steam_api_of(executable: &str) -> Option<PathBuf> {
     if executable.is_empty() {
@@ -531,9 +549,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 let mut game = default_game_entry();
                 game.insert("GameName".into(), ConfigValue::Text("New game".into()));
                 guard.store.upsert_game(game.clone());
-                let index = guard.store.games().len() as i32 - 1;
                 guard.game_draft = load_game_draft(&game);
-                window.set_selected_game(index);
+                window.set_selected_game(index_of_game(&guard, &game));
                 refresh_library(&window, &mut guard);
                 refresh_game_fields(&window, &mut guard);
                 refresh_log(&window, &mut guard);
@@ -607,7 +624,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 entry.insert("StartIn".into(), ConfigValue::Text(folder));
                 guard.store.upsert_game(entry.clone());
                 guard.game_draft = load_game_draft(&entry);
-                window.set_selected_game(guard.store.games().len() as i32 - 1);
+                window.set_selected_game(index_of_game(&guard, &entry));
                 refresh_library(&window, &mut guard);
                 refresh_game_fields(&window, &mut guard);
                 refresh_log(&window, &mut guard);

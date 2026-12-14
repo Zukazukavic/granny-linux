@@ -187,9 +187,38 @@ impl AppStore {
         &self.log_lines
     }
 
-    /// The games of the library.
-    pub fn games(&self) -> Vec<GameEntry> {
+    /// The games of the library in the order in which they were added.
+    ///
+    /// The order is the one of the configuration file – the sorting of the
+    /// library must not change it.
+    fn raw_games(&self) -> Vec<GameEntry> {
         game_list(&self.config)
+    }
+
+    /// The games of the library, sorted and grouped like the Windows launcher.
+    ///
+    /// The upstream launcher sorts the list by the name or leaves it in the
+    /// order in which the games were added and groups them by their type
+    /// (Steam or not) or by their category.
+    pub fn games(&self) -> Vec<GameEntry> {
+        let mut games = game_list(&self.config);
+        match as_text(self.config.get("SortBy")).as_str() {
+            "SortByName" => {
+                games.sort_by_key(|game| as_text(game.get("GameName")).to_lowercase());
+            }
+            // `SortByDateAdded` keeps the order in which the games were added.
+            _ => {}
+        }
+        match as_text(self.config.get("GroupBy")).as_str() {
+            "GroupByType" => {
+                games.sort_by_key(|game| u8::from(as_number(game.get("AppId")) == 0));
+            }
+            "GroupByCategory" => {
+                games.sort_by_key(|game| as_text(game.get("Category")).to_lowercase());
+            }
+            _ => {}
+        }
+        games
     }
 
     /// The path of the configuration file.
@@ -210,7 +239,7 @@ impl AppStore {
 
     /// Adds or updates a game.
     pub fn upsert_game(&mut self, game: GameEntry) {
-        let mut games = self.games();
+        let mut games = self.raw_games();
         let normalised = normalise_game_entry(game.clone());
         let name = as_text(normalised.get("GameName"));
         let app_id = as_number(normalised.get("AppId"));
@@ -230,7 +259,7 @@ impl AppStore {
         let name = as_text(game.get("GameName"));
         let app_id = as_number(game.get("AppId"));
         let games: Vec<GameEntry> = self
-            .games()
+            .raw_games()
             .into_iter()
             .filter(|entry| {
                 !(as_text(entry.get("GameName")) == name && as_number(entry.get("AppId")) == app_id)
@@ -626,6 +655,46 @@ mod tests {
         let mut other = AppStore::with_paths(store.paths.clone(), None);
         other.init();
         assert_eq!(other.games().len(), 1);
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn sorts_and_groups_the_library() {
+        let (mut store, base) = temp_store();
+
+        let mut portal = empty_game();
+        portal.insert("GameName".into(), ConfigValue::Text("Portal 2".into()));
+        portal.insert("AppId".into(), ConfigValue::Number(620));
+        portal.insert("Category".into(), ConfigValue::Text("Shooter".into()));
+
+        let mut notepad = empty_game();
+        notepad.insert("GameName".into(), ConfigValue::Text("Notepad".into()));
+        notepad.insert("AppId".into(), ConfigValue::Number(0));
+
+        store.upsert_game(portal);
+        store.upsert_game(notepad);
+
+        // `SortByName` sorts the library by the name of the games.
+        let names: Vec<String> = store
+            .games()
+            .iter()
+            .map(|game| as_text(game.get("GameName")))
+            .collect();
+        assert_eq!(names, vec!["Notepad", "Portal 2"]);
+
+        // `GroupByType` moves the games without an AppID to the end.
+        let mut config = store.config().clone();
+        config.insert("SortBy".into(), ConfigValue::Text("SortByDateAdded".into()));
+        config.insert("GroupBy".into(), ConfigValue::Text("GroupByType".into()));
+        store.save_config(config);
+
+        let names: Vec<String> = store
+            .games()
+            .iter()
+            .map(|game| as_text(game.get("GameName")))
+            .collect();
+        assert_eq!(names, vec!["Portal 2", "Notepad"]);
+
         let _ = fs::remove_dir_all(&base);
     }
 
