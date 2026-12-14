@@ -25,9 +25,9 @@ exposes every option of the original launcher and keeps the configuration in a
 
 ## Installing the AppImage
 
-Download `SmartSteamEmuLinux-<version>-x64.AppImage` from the
-[releases](https://github.com/Zukazukavik/granny-linux/releases) (or from the
-*Actions → Release* run of a pull request), then:
+Download the latest `SmartSteamEmuLinux-<version>-x64.AppImage` from the
+[releases](https://github.com/Zukazukavik/granny-linux/releases/latest)
+(or from the *Actions → Release* run of a pull request), then:
 
 ```bash
 chmod +x SmartSteamEmuLinux-1.0.0-x64.AppImage
