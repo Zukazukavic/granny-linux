@@ -104,8 +104,11 @@ jobs:
               case "$kind" in
                 error)   pattern='^error(\[|:)' ;;
                 warning) pattern='^warning(\[|:)' ;;
-                test)    pattern='panicked at|^failures:|^---- |assertion' ;;
+                test)    pattern='FAILED|panicked at|assertion failed|test result:' ;;
               esac
+              if [[ "$kind" == test && "$log" != test.log ]]; then
+                continue
+              fi
               block="$(printf '%s\n' "$plain" | grep -aE -A 10 "$pattern" | head -n 14)"
               [[ -n "$block" ]] || continue
               message=""
