@@ -117,11 +117,7 @@ impl AppStore {
 
     /// Locates the SmartSteamEmu binaries.
     fn refresh_payload(&mut self) {
-        let user_folder = self
-            .settings
-            .sse_folder
-            .as_ref()
-            .map(PathBuf::from);
+        let user_folder = self.settings.sse_folder.as_ref().map(PathBuf::from);
         let lookup = locate_payload(user_folder.as_deref(), self.bundled_folder.as_deref());
 
         if lookup.complete && lookup.source == PayloadSource::Bundled {

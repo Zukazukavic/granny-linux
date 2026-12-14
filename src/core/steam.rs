@@ -59,9 +59,9 @@ pub fn find_steam_root() -> Option<PathBuf> {
         PathBuf::from("/usr/share/steam"),
         PathBuf::from("/usr/local/share/steam"),
     ];
-    candidates
-        .into_iter()
-        .find(|candidate| candidate.join("steamapps").is_dir() || candidate.join("userdata").is_dir())
+    candidates.into_iter().find(|candidate| {
+        candidate.join("steamapps").is_dir() || candidate.join("userdata").is_dir()
+    })
 }
 
 /// Extracts the library folders from `libraryfolders.vdf`.
