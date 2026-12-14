@@ -518,7 +518,18 @@ pub fn parse_config(text: &str) -> GlobalConfig {
     for desc in GLOBAL_FIELDS {
         if desc.kind == FieldKind::List {
             if root.child(desc.key).is_some() {
-                let values = string_list(root.child(desc.key));
+                let mut values = string_list(root.child(desc.key));
+                // The upstream launcher removes the duplicates of the master
+                // servers and of the broadcast addresses after the load.
+                if matches!(desc.key, "MasterServerAddress" | "BroadcastAddress") {
+                    let mut unique: Vec<String> = Vec::new();
+                    for value in values {
+                        if !unique.contains(&value) {
+                            unique.push(value);
+                        }
+                    }
+                    values = unique;
+                }
                 config.insert(desc.key.to_string(), ConfigValue::List(values));
             }
         } else {
