@@ -369,7 +369,7 @@ pub fn parse_xml(text: &str) -> Option<XmlNode> {
     }
 
     // An unclosed document still yields what was parsed so far.
-    while let Some(mut node) = stack.pop() {
+    while let Some(node) = stack.pop() {
         match stack.last_mut() {
             Some(parent) => parent.children.push(node),
             None => root = Some(node),

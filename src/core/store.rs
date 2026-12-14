@@ -396,7 +396,7 @@ Compatibility) or plain Wine and try again."
             windows_exe: String::new(),
             args: Vec::new(),
             steam_root,
-            compat_data_path: compat_data_path.clone(),
+            compat_data_path: Some(compat_data_path.clone()),
         });
 
         let loader = if as_flag(game.get("Use64Launcher")) {
