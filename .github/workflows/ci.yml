@@ -97,14 +97,20 @@ jobs:
           set +e
           for log in fmt.log build.log test.log clippy.log; do
             [[ -f "$log" ]] || continue
-            blocks="$(grep -aE -A 3 '^(error|warning)(\[|:)' "$log" | head -n 40)"
-            [[ -n "$blocks" ]] || blocks="$(tail -n 8 "$log")"
-            [[ -n "$blocks" ]] || continue
-            while IFS= read -r block; do
-              clean="$(printf '%s' "$block" | sed -r 's/\x1b\[[0-9;]*m//g')"
-              clean="${clean//'%'/'%25'}"
-              clean="${clean//$'\r'/}"
-              clean="${clean//$'\n'/'%0A'}"
-              printf '::error title=%s::%s\n' "$log" "$clean"
-            done <<< "$blocks"
+            for kind in error warning; do
+              block="$(grep -aE -A 10 "^${kind}(\\[|:)" "$log" | head -n 14)"
+              [[ -n "$block" ]] || continue
+              message=""
+              while IFS= read -r line; do
+                clean="$(printf '%s' "$line" | sed -r 's/\x1b\[[0-9;]*m//g')"
+                clean="${clean//'%'/'%25'}"
+                clean="${clean//$'\r'/}"
+                if [[ -z "$message" ]]; then
+                  message="$clean"
+                else
+                  message="$message%0A$clean"
+                fi
+              done <<< "$block"
+              printf '::error title=%s (%s)::%s\n' "$log" "$kind" "$message"
+            done
           done
