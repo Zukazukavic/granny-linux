@@ -1,0 +1,75 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to publish the AppImage for'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  appimage:
+    name: Build AppImage
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Build the AppImage
+        env:
+          # Optional: use your own payload instead of the default mirror.
+          SSE_REPO: ${{ vars.SSE_REPO }}
+          SSE_REF: ${{ vars.SSE_REF }}
+        run: bash scripts/build-appimage.sh --skip-install --skip-tests
+
+      - name: Collect the artifact
+        id: artifact
+        run: |
+          set -euo pipefail
+          APPIMAGE="$(find dist -maxdepth 1 -name '*.AppImage' -print -quit)"
+          test -n "$APPIMAGE"
+          chmod +x "$APPIMAGE"
+          echo "path=$APPIMAGE" >> "$GITHUB_OUTPUT"
+          ls -lh "$APPIMAGE"
+
+      - name: Upload the AppImage to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          gh release upload "$TAG" "${{ steps.artifact.outputs.path }}" \
+            --clobber --repo "$GITHUB_REPOSITORY"
+
+      - name: Upload the AppImage as a workflow artifact
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: SmartSteamEmu-Linux-AppImage
+          path: ${{ steps.artifact.outputs.path }}
+          if-no-files-found: error
+
+  summary:
+    name: Summary
+    needs: appimage
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Show the result
+        run: echo "AppImage published successfully."

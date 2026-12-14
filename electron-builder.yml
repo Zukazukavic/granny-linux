@@ -1,0 +1,63 @@
+appId: io.github.zukazukavic.sse-linux
+productName: SmartSteamEmu Linux
+copyright: Copyright © granny-linux contributors
+
+directories:
+  output: dist
+  buildResources: resources
+
+files:
+  - out/**/*
+  - package.json
+  - '!**/*.map'
+  - '!**/{.eslintrc,.editorconfig,.prettierrc}'
+
+# The SmartSteamEmu binaries are bundled with the AppImage. They are fetched
+# by scripts/fetch-sse-payload.sh and are not part of the git repository.
+extraResources:
+  - from: resources/smartsteamemu
+    to: smartsteamemu
+    filter:
+      - '**/*'
+
+asar: true
+compression: normal
+electronLanguages:
+  - en-US
+
+linux:
+  maintainer: granny-linux contributors <granny-linux@users.noreply.github.com>
+  vendor: granny-linux contributors
+  target:
+    - target: AppImage
+      arch:
+        - x64
+  category: Utility
+  icon: resources/icon.png
+  synopsis: Launcher for the SmartSteamEmu Windows binaries
+  description: |
+    SmartSteamEmu Linux is a modern launcher for SmartSteamEmu.
+    It starts the Windows emulator through Proton or Wine, exposes every
+    option of the original launcher and stores its configuration in a
+    config.xml that stays compatible with the Windows launcher.
+  desktop:
+    entry:
+      Name: SmartSteamEmu Linux
+      Comment: Launch Steam games with the SmartSteamEmu emulator
+      Categories: Utility;Game;
+      StartupWMClass: sse-linux
+  artifactName: ${productName}-${version}-x64.AppImage
+
+deb:
+  depends:
+    - libgtk-3-0
+    - libnotify4
+    - libnss3
+    - libxss1
+    - libxtst6
+    - xdg-utils
+    - libatspi2.0-0
+    - libuuid1
+    - libsecret-1-0
+
+npmRebuild: false
