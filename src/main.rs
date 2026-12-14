@@ -480,12 +480,7 @@ fn bundled_payload_folder() -> Option<PathBuf> {
         dir.join("../share/smartsteamemu-linux/resources/smartsteamemu"),
         dir.join("../../resources/smartsteamemu"),
     ];
-    for candidate in candidates {
-        if candidate.is_dir() {
-            return Some(candidate);
-        }
-    }
-    None
+    candidates.into_iter().find(|candidate| candidate.is_dir())
 }
 
 fn main() -> Result<(), slint::PlatformError> {
