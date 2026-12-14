@@ -111,7 +111,13 @@ if [[ -n "${ELECTRON_DIST:-}" ]]; then
   BUILDER_ARGS+=("-c.electronDist=$ELECTRON_DIST")
 fi
 if [[ $PUBLISH -eq 1 ]]; then
-  BUILDER_ARGS+=(--publish always)
+  if [[ -z "${GH_TOKEN:-${GITHUB_TOKEN:-}}" ]]; then
+    die "--publish needs a GH_TOKEN (or GITHUB_TOKEN) in the environment"
+  fi
+  BUILDER_ARGS+=(--publish always "-c.publish.provider=github")
+else
+  # Never let electron-builder publish on its own (it would react to a git tag).
+  BUILDER_ARGS+=(--publish never)
 fi
 
 # electron-builder downloads the Electron runtime and its packaging tools from

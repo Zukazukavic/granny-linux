@@ -22,6 +22,10 @@ extraResources:
 
 asar: true
 compression: normal
+
+# Publishing is handled by the release workflow (gh release upload), so
+# electron-builder must not try to publish on its own when it sees a git tag.
+publish: null
 electronLanguages:
   - en-US
 
