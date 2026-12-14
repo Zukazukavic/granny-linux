@@ -19,14 +19,30 @@ jobs:
       - name: Check out the repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
+      - name: Install the system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libfontconfig1-dev \
+            libxkbcommon-dev \
+            libx11-dev \
+            libxrandr-dev \
+            libxi-dev \
+            libxcursor-dev \
+            libgl1-mesa-dev \
+            libegl1-mesa-dev \
+            libwayland-dev \
+            libxcb1-dev \
+            patchelf \
+            file \
+            desktop-file-utils
 
-      - name: Install dependencies
-        run: npm ci --no-audit --no-fund
+      - name: Set up the Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: . -> target
 
       - name: Build the AppImage
         env:
@@ -35,7 +51,7 @@ jobs:
           SSE_REF: ${{ vars.SSE_REF }}
         run: |
           set -o pipefail
-          bash scripts/build-appimage.sh --skip-install --skip-tests 2>&1 | tee build.log
+          bash scripts/build-appimage.sh --skip-install 2>&1 | tee build.log
 
       - name: Collect the artifact
         id: artifact
@@ -67,11 +83,12 @@ jobs:
           # The launcher, its resources and the SmartSteamEmu payload must be
           # inside the image – that is what makes it self contained.
           test -f squashfs-root/AppRun
-          test -n "$(find squashfs-root -name 'sse-linux' -type f -print -quit)"
+          test -x squashfs-root/usr/bin/smartsteamemu-linux
+          test -n "$(find squashfs-root -name 'smartsteamemu-linux' -type f -print -quit)"
           test -n "$(find squashfs-root -name 'SmartSteamEmu64.dll' -print -quit)"
           test -n "$(find squashfs-root -name 'SmartSteamLoader_x64.exe' -print -quit)"
-          test -n "$(find squashfs-root -name 'app.asar' -print -quit)"
           test -n "$(find squashfs-root -name '*.desktop' -print -quit)"
+          test -n "$(find squashfs-root -name 'icon.png' -print -quit)"
 
           {
             echo "### AppImage verification"

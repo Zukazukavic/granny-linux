@@ -4,26 +4,25 @@
 #
 # The script performs the complete release pipeline:
 #
-#   1. installs the dependencies (npm ci / npm install)
-#   2. fetches the SmartSteamEmu Windows payload (loader + emulator DLLs)
-#   3. type checks and builds the Electron bundles (main, preload, renderer)
+#   1. builds the Rust launcher (cargo build --release)
+#   2. runs the unit tests (cargo test)
+#   3. fetches the SmartSteamEmu Windows payload (loader + emulator DLLs)
 #   4. packages everything into a self contained AppImage
 #
 # Usage:
 #   scripts/build-appimage.sh [options]
 #
-#   --skip-install     do not run npm install
+#   --skip-install     do not run cargo fetch
 #   --skip-payload     do not download the SmartSteamEmu binaries
 #   --skip-tests       do not run the unit tests
 #   --publish          upload the artifact (needs a GH_TOKEN)
-#   --clean            remove dist/ and out/ before building
+#   --clean            remove target/ and dist/ before building
 #
 # Environment:
-#   ELECTRON_MIRROR                 mirror for the Electron binaries
-#   ELECTRON_BUILDER_BINARIES_MIRROR mirror for the packaging tools (appimage, fpm)
-#   ELECTRON_DIST                   folder that contains electron-v<version>-linux-x64.zip
-#   SSE_PAYLOAD_DIR                 use an already extracted SmartSteamEmu tree
-#   SSE_PAYLOAD_URL                 download the payload from an URL instead
+#   CARGO               cargo executable (default: cargo)
+#   SSE_PAYLOAD_DIR     use an already extracted SmartSteamEmu tree
+#   SSE_PAYLOAD_URL     download the payload from an URL instead
+#   APPIMAGETOOL        path of an appimagetool binary (default: downloaded)
 #
 set -euo pipefail
 
@@ -45,10 +44,12 @@ for arg in "$@"; do
     --clean)        CLEAN=1 ;;
     -h|--help)
       sed -n '2,25p' "$0"
-      exit 0 ;;
+      exit 0
+      ;;
     *)
       printf 'Unknown option: %s\n' "$arg" >&2
-      exit 1 ;;
+      exit 1
+      ;;
   esac
 done
 
@@ -57,31 +58,41 @@ ok()   { printf '\033[38;5;114m✓\033[0m %s\n' "$*"; }
 warn() { printf '\033[38;5;214m!\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[38;5;203m✗\033[0m %s\n' "$*" >&2; exit 1; }
 
-command -v node >/dev/null 2>&1 || die "node is required"
-command -v npm  >/dev/null 2>&1 || die "npm is required"
+CARGO="${CARGO:-cargo}"
+command -v "$CARGO" >/dev/null 2>&1 || die "cargo is required (https://rustup.rs)"
 
-NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
-if (( NODE_MAJOR < 18 )); then
-  die "Node.js 18 or newer is required (found $(node -v))"
-fi
+APP_NAME="smartsteamemu-linux"
+APP_DIR="$ROOT_DIR/build/AppDir"
+DIST_DIR="$ROOT_DIR/dist"
+APPIMAGE_NAME="SmartSteamEmu-Linux-x86_64.AppImage"
 
 if [[ $CLEAN -eq 1 ]]; then
-  log "Cleaning out/ and dist/"
-  rm -rf out dist
+  log "Cleaning build/ and dist/"
+  rm -rf build dist
 fi
 
 # --------------------------------------------------------------- 1. dependencies
 if [[ $SKIP_INSTALL -eq 0 ]]; then
-  log "Installing dependencies"
-  if [[ -f package-lock.json ]]; then
-    npm ci --no-audit --no-fund
-  else
-    npm install --no-audit --no-fund
-  fi
-  ok "Dependencies installed"
+  log "Fetching the Rust dependencies"
+  "$CARGO" fetch --locked || "$CARGO" fetch
+  ok "Dependencies fetched"
 fi
 
-# ------------------------------------------------------------------ 2. payload
+# -------------------------------------------------------------------- 2. tests
+if [[ $SKIP_TESTS -eq 0 ]]; then
+  log "Running the unit tests"
+  "$CARGO" test --all-targets
+  ok "Tests passed"
+fi
+
+# -------------------------------------------------------------------- 3. build
+log "Building the release binary"
+"$CARGO" build --release
+BINARY="$ROOT_DIR/target/release/$APP_NAME"
+[[ -x "$BINARY" ]] || die "cargo did not produce $BINARY"
+ok "Binary written to $BINARY"
+
+# ------------------------------------------------------------------ 4. payload
 if [[ $SKIP_PAYLOAD -eq 0 ]]; then
   log "Fetching the SmartSteamEmu payload"
   bash scripts/fetch-sse-payload.sh
@@ -90,59 +101,93 @@ else
   warn "Skipping the payload – the AppImage will not contain the emulator"
 fi
 
-# -------------------------------------------------------------------- 3. build
-log "Type checking"
-npm run typecheck
+# ---------------------------------------------------------------- 5. app image
+log "Assembling the AppDir"
+rm -rf "$APP_DIR"
+mkdir -p "$APP_DIR/usr/bin" "$APP_DIR/usr/lib" "$APP_DIR/usr/share/smartsteamemu-linux/resources"
 
-if [[ $SKIP_TESTS -eq 0 ]]; then
-  log "Running the unit tests"
-  npx vitest run
+install -m 0755 "$BINARY" "$APP_DIR/usr/bin/$APP_NAME"
+
+if [[ -d "$ROOT_DIR/resources/smartsteamemu" ]]; then
+  mkdir -p "$APP_DIR/usr/share/smartsteamemu-linux/resources/smartsteamemu"
+  cp -a "$ROOT_DIR/resources/smartsteamemu/." \
+        "$APP_DIR/usr/share/smartsteamemu-linux/resources/smartsteamemu/"
 fi
 
-log "Building the Electron bundles"
-npm run build
-ok "Bundles written to out/"
-
-# ----------------------------------------------------------------- 4. package
-log "Packaging the AppImage"
-BUILDER_ARGS=(--linux AppImage)
-if [[ -n "${ELECTRON_DIST:-}" ]]; then
-  # Use a local Electron distribution instead of downloading it.
-  BUILDER_ARGS+=("-c.electronDist=$ELECTRON_DIST")
+if [[ -f "$ROOT_DIR/resources/icon.png" ]]; then
+  install -m 0644 "$ROOT_DIR/resources/icon.png" "$APP_DIR/$APP_NAME.png"
+  mkdir -p "$APP_DIR/usr/share/icons/hicolor/512x512/apps"
+  install -m 0644 "$ROOT_DIR/resources/icon.png" \
+    "$APP_DIR/usr/share/icons/hicolor/512x512/apps/$APP_NAME.png"
 fi
+
+cat > "$APP_DIR/$APP_NAME.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=SmartSteamEmu
+Comment=Native Linux launcher for the SmartSteamEmu Windows binaries
+Exec=$APP_NAME
+Icon=$APP_NAME
+Categories=Game;Utility;
+Terminal=false
+StartupNotify=true
+DESKTOP
+
+cat > "$APP_DIR/AppRun" <<APPRUN
+#!/bin/sh
+# The entry point of the AppImage.
+HERE="\$(dirname "\$(readlink -f "\${0}")")"
+export APPDIR="\$HERE"
+export GDK_BACKEND=x11
+exec "\$HERE/usr/bin/$APP_NAME" "\$@"
+APPRUN
+chmod +x "$APP_DIR/AppRun"
+
+# Bundle the shared libraries of the launcher so that the image runs on a
+# minimal system.  A missing library is not fatal – the host may provide it.
+if command -v ldd >/dev/null 2>&1; then
+  log "Collecting the shared libraries"
+  while IFS= read -r lib; do
+    [[ -f "$lib" ]] || continue
+    target="$APP_DIR/usr/lib/$(basename "$lib")"
+    [[ -e "$target" ]] && continue
+    cp -L "$lib" "$target" 2>/dev/null || true
+  done < <(ldd "$APP_DIR/usr/bin/$APP_NAME" 2>/dev/null | awk '{print $3}' | grep '^/' | sort -u)
+
+  if command -v patchelf >/dev/null 2>&1; then
+    patchelf --set-rpath '$ORIGIN/../lib' "$APP_DIR/usr/bin/$APP_NAME" || true
+  else
+    warn "patchelf is not installed – the shared libraries are not relinked"
+  fi
+fi
+
+APPIMAGETOOL="${APPIMAGETOOL:-$ROOT_DIR/build/appimagetool}"
+if [[ ! -x "$APPIMAGETOOL" ]]; then
+  log "Downloading appimagetool"
+  mkdir -p "$ROOT_DIR/build"
+  curl -fL --retry 3 --progress-bar \
+    "https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage" \
+    -o "$APPIMAGETOOL"
+  chmod +x "$APPIMAGETOOL"
+fi
+
+mkdir -p "$DIST_DIR"
+log "Building the AppImage"
+# appimagetool is an AppImage itself – without FUSE it has to extract itself.
+APPIMAGE_EXTRACT_AND_RUN=1 "$APPIMAGETOOL" --no-appstream "$APP_DIR" "$DIST_DIR/$APPIMAGE_NAME"
+
+APPIMAGE="$DIST_DIR/$APPIMAGE_NAME"
+[[ -f "$APPIMAGE" ]] || die "appimagetool did not produce an AppImage"
+chmod +x "$APPIMAGE"
+
+# --------------------------------------------------------------- 6. publishing
 if [[ $PUBLISH -eq 1 ]]; then
   if [[ -z "${GH_TOKEN:-${GITHUB_TOKEN:-}}" ]]; then
     die "--publish needs a GH_TOKEN (or GITHUB_TOKEN) in the environment"
   fi
-  BUILDER_ARGS+=(--publish always "-c.publish.provider=github")
-else
-  # Never let electron-builder publish on its own (it would react to a git tag).
-  BUILDER_ARGS+=(--publish never)
+  log "Uploading the artifact"
+  gh release upload "${TAG:-}" "$APPIMAGE" --clobber || true
 fi
-
-# electron-builder downloads the Electron runtime and its packaging tools from
-# the GitHub release CDN, which is occasionally flaky – retry a few times
-# before giving up.
-attempt=1
-max_attempts=3
-while true; do
-  if npx electron-builder "${BUILDER_ARGS[@]}"; then
-    break
-  fi
-  if (( attempt >= max_attempts )); then
-    die "electron-builder failed after $attempt attempts"
-  fi
-  warn "electron-builder failed (attempt $attempt/$max_attempts) – retrying in 15s"
-  attempt=$((attempt + 1))
-  sleep 15
-done
-
-APPIMAGE="$(find dist -maxdepth 1 -name '*.AppImage' -print -quit)"
-if [[ -z "$APPIMAGE" ]]; then
-  die "electron-builder did not produce an AppImage"
-fi
-
-chmod +x "$APPIMAGE"
 
 ok "AppImage built: $APPIMAGE"
 printf '\n  Size: %s\n' "$(du -h "$APPIMAGE" | cut -f1)"

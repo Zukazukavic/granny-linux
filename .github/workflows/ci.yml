@@ -7,23 +7,43 @@ on:
 
 jobs:
   check:
-    name: Type check and test
+    name: Build and test
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - name: Install the system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libfontconfig1-dev \
+            libxkbcommon-dev \
+            libx11-dev \
+            libxrandr-dev \
+            libxi-dev \
+            libxcursor-dev \
+            libgl1-mesa-dev \
+            libegl1-mesa-dev \
+            libwayland-dev \
+            libxcb1-dev
+
+      - name: Set up the Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
         with:
-          node-version: 22
-          cache: npm
+          components: rustfmt, clippy
 
-      - run: npm ci --no-audit --no-fund
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: . -> target
 
-      - name: Type check
-        run: npm run typecheck
+      - name: Check the formatting
+        run: cargo fmt --all -- --check
+
+      - name: Lint
+        run: cargo clippy --all-targets --all-features -- -D warnings
 
       - name: Unit tests
-        run: npx vitest run
+        run: cargo test --all-targets
 
       - name: Build
-        run: npm run build
+        run: cargo build --release

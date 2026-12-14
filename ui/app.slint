@@ -1,0 +1,1014 @@
+// SmartSteamEmu – native Linux launcher
+//
+// The interface follows the Material Design 3 guidelines: a top app bar, a
+// navigation rail, rounded cards and the standard widgets of Slint.
+
+import {
+    Button,
+    LineEdit,
+    ListView,
+    Palette,
+    ScrollView,
+    Switch,
+    TextEdit,
+    VerticalBox,
+} from "std-widgets.slint";
+
+// ---------------------------------------------------------------- data models
+
+export struct GameItem {
+    name: string,
+    appid: string,
+    path: string,
+    category: string,
+    apistatus: string,
+    apisigned: bool,
+    selected: bool,
+}
+
+export struct RuntimeItem {
+    label: string,
+    detail: string,
+    version: string,
+    source: string,
+    kind: string,
+    path: string,
+    selected: bool,
+}
+
+export struct SteamItem {
+    name: string,
+    appid: string,
+    path: string,
+    hasapi: bool,
+    imported: bool,
+}
+
+export struct SettingField {
+    key: string,
+    label: string,
+    kind: int,
+    value: string,
+    display: string,
+    options: [string],
+    help: string,
+}
+
+// ------------------------------------------------------------------ building blocks
+
+// A navigation entry of the rail.
+component NavItem inherits Rectangle {
+    in property <string> label;
+    in property <string> badge;
+    in property <bool> active;
+    callback clicked();
+
+    min-height: 48px;
+    border-radius: 24px;
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    Rectangle {
+        background: Palette.accent-background;
+        opacity: root.active ? 1 : 0;
+        border-radius: 24px;
+        animate opacity { duration: 180ms; easing: ease; }
+    }
+
+    Rectangle {
+        background: Palette.foreground;
+        opacity: touch.has-hover && !root.active ? 0.08 : 0;
+        border-radius: 24px;
+        animate opacity { duration: 120ms; easing: ease; }
+    }
+
+    HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: 12px;
+
+        Text {
+            text: root.label;
+            color: root.active ? Palette.accent-foreground : Palette.foreground;
+            font-size: 14px;
+            font-weight: 600;
+            vertical-align: center;
+        }
+
+        Rectangle { horizontal-stretch: 1; }
+
+        Text {
+            text: root.badge;
+            color: Palette.foreground.transparentize(0.45);
+            font-size: 12px;
+            vertical-align: center;
+            visible: root.badge != "";
+        }
+    }
+}
+
+// A small rounded card that is used for the panels.
+component Panel inherits Rectangle {
+    border-radius: 16px;
+    border-width: 1px;
+    border-color: Palette.border;
+    background: Palette.alternate-background;
+}
+
+// A selectable chip that is used for the tri-state and the choice settings.
+component Chip inherits Rectangle {
+    in property <string> text;
+    in property <bool> active;
+    callback clicked();
+
+    min-height: 34px;
+    border-radius: 17px;
+    border-width: 1px;
+    border-color: root.active ? Palette.accent-background : Palette.border;
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    Rectangle {
+        background: Palette.accent-background;
+        opacity: root.active ? 1 : 0;
+        border-radius: 17px;
+        animate opacity { duration: 150ms; easing: ease; }
+    }
+
+    Rectangle {
+        background: Palette.foreground;
+        opacity: touch.has-hover && !root.active ? 0.08 : 0;
+        border-radius: 17px;
+        animate opacity { duration: 120ms; easing: ease; }
+    }
+
+    Text {
+        text: root.text;
+        color: root.active ? Palette.accent-foreground : Palette.foreground;
+        font-size: 13px;
+        font-weight: 500;
+        horizontal-align: center;
+        vertical-align: center;
+        width: 100%;
+        overflow: elide;
+    }
+}
+
+// One row of the settings editor.  The editor is generic: the kind of the
+// field decides which control is shown.
+component SettingRow inherits Rectangle {
+    in property <SettingField> field;
+    callback changed(string key, string value);
+
+    in-out property <string> text: "";
+    in-out property <bool> flag: false;
+
+    // The lists and the DLCs are edited as a plain text.
+    in property <int> editor-kind: root.field.kind == 5 || root.field.kind == 6 ? 2 : root.field.kind;
+
+    min-height: 56px;
+
+    init => {
+        root.text = root.field.value;
+        root.flag = root.field.value == "true";
+    }
+
+    HorizontalLayout {
+        spacing: 16px;
+        padding-left: 4px;
+        padding-right: 4px;
+        padding-top: 8px;
+        padding-bottom: 8px;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+            alignment: center;
+
+            Text {
+                text: root.field.label;
+                color: Palette.foreground;
+                font-size: 14px;
+                font-weight: 500;
+                overflow: elide;
+            }
+
+            Text {
+                text: root.field.help;
+                color: Palette.foreground.transparentize(0.45);
+                font-size: 11px;
+                wrap: word-wrap;
+                max-height: 28px;
+                overflow: elide;
+                visible: root.field.help != "";
+            }
+        }
+
+        if (root.editor-kind == 0) : Switch {
+            horizontal-stretch: 0;
+            vertical-stretch: 0;
+            checked <=> root.flag;
+            toggled => { root.changed(root.field.key, root.flag ? "true" : "false"); }
+        }
+
+        if (root.editor-kind == 1) : LineEdit {
+            horizontal-stretch: 0;
+            vertical-stretch: 0;
+            min-width: 100px;
+            max-width: 140px;
+            text <=> root.text;
+            edited(value) => { root.changed(root.field.key, value); }
+        }
+
+        if (root.editor-kind == 2) : LineEdit {
+            horizontal-stretch: 1;
+            vertical-stretch: 0;
+            min-width: 160px;
+            text <=> root.text;
+            edited(value) => { root.changed(root.field.key, value); }
+        }
+
+        if (root.editor-kind == 3 || root.editor-kind == 4) : HorizontalLayout {
+            horizontal-stretch: 1;
+            spacing: 8px;
+
+            for option in root.field.options : Chip {
+                text: option;
+                active: root.field.display == option;
+                horizontal-stretch: 1;
+                clicked => { root.changed(root.field.key, option); }
+            }
+        }
+    }
+}
+
+// A row of the game library.
+component GameRow inherits Rectangle {
+    in property <GameItem> game;
+    in property <bool> active;
+    callback clicked();
+
+    width: parent.width;
+    min-height: 64px;
+    border-radius: 12px;
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    Rectangle {
+        background: Palette.accent-background;
+        opacity: root.active ? 1 : 0;
+        border-radius: 12px;
+        animate opacity { duration: 150ms; easing: ease; }
+    }
+
+    Rectangle {
+        background: Palette.foreground;
+        opacity: touch.has-hover && !root.active ? 0.07 : 0;
+        border-radius: 12px;
+        animate opacity { duration: 120ms; easing: ease; }
+    }
+
+    VerticalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 2px;
+
+        Text {
+            text: root.game.name;
+            color: Palette.foreground;
+            font-size: 15px;
+            font-weight: 600;
+            overflow: elide;
+        }
+
+        Text {
+            text: root.game.appid != "" ? "AppID " + root.game.appid : root.game.category;
+            color: Palette.foreground.transparentize(0.45);
+            font-size: 12px;
+            overflow: elide;
+        }
+    }
+}
+
+// A row of the list of the discovered runtimes.
+component RuntimeRow inherits Rectangle {
+    in property <RuntimeItem> runtime;
+    in property <bool> active;
+    callback clicked();
+
+    width: parent.width;
+    min-height: 72px;
+    border-radius: 12px;
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    Rectangle {
+        background: Palette.accent-background;
+        opacity: root.active ? 1 : 0;
+        border-radius: 12px;
+        animate opacity { duration: 150ms; easing: ease; }
+    }
+
+    Rectangle {
+        background: Palette.foreground;
+        opacity: touch.has-hover && !root.active ? 0.07 : 0;
+        border-radius: 12px;
+        animate opacity { duration: 120ms; easing: ease; }
+    }
+
+    VerticalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 3px;
+
+        HorizontalLayout {
+            spacing: 8px;
+
+            Text {
+                text: root.runtime.label;
+                color: Palette.foreground;
+                font-size: 15px;
+                font-weight: 600;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+
+            Text {
+                text: root.runtime.source;
+                color: Palette.foreground.transparentize(0.45);
+                font-size: 11px;
+                vertical-align: center;
+            }
+        }
+
+        Text {
+            text: root.runtime.version != "" ? "Version " + root.runtime.version : root.runtime.version;
+            color: Palette.foreground.transparentize(0.35);
+            font-size: 12px;
+            overflow: elide;
+        }
+
+        Text {
+            text: root.runtime.detail;
+            color: Palette.foreground.transparentize(0.55);
+            font-size: 11px;
+            overflow: elide;
+        }
+    }
+}
+
+// A row of the list of the installed Steam games.
+component SteamRow inherits Rectangle {
+    in property <SteamItem> game;
+    callback import-game();
+
+    width: parent.width;
+    min-height: 64px;
+    border-radius: 12px;
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.import-game(); }
+    }
+
+    Rectangle {
+        background: Palette.foreground;
+        opacity: touch.has-hover ? 0.07 : 0;
+        border-radius: 12px;
+        animate opacity { duration: 120ms; easing: ease; }
+    }
+
+    VerticalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 2px;
+
+        Text {
+            text: root.game.name;
+            color: Palette.foreground;
+            font-size: 15px;
+            font-weight: 600;
+            overflow: elide;
+        }
+
+        Text {
+            text: root.game.hasapi ? "AppID " + root.game.appid + " · original steam_api.dll found"
+                                  : "AppID " + root.game.appid + " · no steam_api.dll";
+            color: Palette.foreground.transparentize(0.45);
+            font-size: 12px;
+            overflow: elide;
+        }
+    }
+}
+
+// -------------------------------------------------------------------- the window
+
+export component MainWindow inherits Window {
+    title: "SmartSteamEmu";
+    icon: @image-url("../resources/icon.png");
+
+    background: Palette.background;
+    preferred-width: 1220px;
+    preferred-height: 800px;
+    min-width: 940px;
+    min-height: 620px;
+
+    // The state that the host pushes into the interface.
+    in property <[GameItem]> games;
+    in property <[RuntimeItem]> runtimes;
+    in property <[SteamItem]> steam-games;
+    in property <[SettingField]> global-fields;
+    in property <[SettingField]> game-fields;
+    in property <string> log-text;
+    in property <string> status-text;
+    in property <string> payload-text;
+    in property <string> payload-detail;
+    in property <bool> payload-ok;
+    in property <string> steam-root;
+    in property <string> config-path;
+    in property <string> sse-folder;
+    in property <string> compat-data-path;
+    in property <string> wine-dll-overrides;
+    in property <string> custom-command;
+    in property <string> runtime-kind;
+    in-out property <int> page: 0;
+    in-out property <int> selected-game: -1;
+
+    // The actions that the host handles.
+    callback select-game(int index);
+    callback add-game();
+    callback remove-game();
+    callback save-game();
+    callback import-steam(int index);
+    callback refresh-all();
+    callback launch();
+    callback launch-without-emu();
+    callback stop-all();
+    callback save-global();
+    callback clear-log();
+    callback global-field-changed(string key, string value);
+    callback game-field-changed(string key, string value);
+    callback runtime-selected(string path);
+    callback setting-changed(string key, string value);
+
+    VerticalLayout {
+        spacing: 0;
+
+        // ------------------------------------------------------------- app bar
+        Rectangle {
+            height: 64px;
+            background: Palette.background;
+
+            HorizontalLayout {
+                padding-left: 24px;
+                padding-right: 24px;
+                padding-top: 12px;
+                padding-bottom: 12px;
+                spacing: 16px;
+
+                Text {
+                    text: "SmartSteamEmu";
+                    color: Palette.foreground;
+                    font-size: 21px;
+                    font-weight: 700;
+                    vertical-align: center;
+                }
+
+                Text {
+                    text: "Linux launcher";
+                    color: Palette.foreground.transparentize(0.45);
+                    font-size: 13px;
+                    vertical-align: center;
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                Text {
+                    text: root.status-text;
+                    color: Palette.foreground.transparentize(0.45);
+                    font-size: 13px;
+                    vertical-align: center;
+                    overflow: elide;
+                    max-width: 420px;
+                    horizontal-align: right;
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 0;
+
+            // -------------------------------------------------- navigation rail
+            Rectangle {
+                width: 224px;
+                background: Palette.alternate-background;
+
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 4px;
+
+                    NavItem {
+                        label: "Library";
+                        badge: root.games.length;
+                        active: root.page == 0;
+                        clicked => { root.page = 0; }
+                    }
+
+                    NavItem {
+                        label: "Runtime";
+                        badge: root.runtimes.length;
+                        active: root.page == 1;
+                        clicked => { root.page = 1; }
+                    }
+
+                    NavItem {
+                        label: "Steam";
+                        badge: root.steam-games.length;
+                        active: root.page == 2;
+                        clicked => { root.page = 2; }
+                    }
+
+                    NavItem {
+                        label: "Settings";
+                        active: root.page == 3;
+                        clicked => { root.page = 3; }
+                    }
+
+                    NavItem {
+                        label: "Log";
+                        active: root.page == 4;
+                        clicked => { root.page = 4; }
+                    }
+
+                    Rectangle { vertical-stretch: 1; }
+
+                    VerticalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        padding-top: 8px;
+                        padding-bottom: 8px;
+                        spacing: 4px;
+
+                        Text {
+                            text: root.payload-text;
+                            color: Palette.foreground;
+                            font-size: 12px;
+                            font-weight: 600;
+                            wrap: word-wrap;
+                        }
+
+                        Text {
+                            text: root.payload-detail;
+                            color: Palette.foreground.transparentize(0.45);
+                            font-size: 11px;
+                            wrap: word-wrap;
+                            max-height: 60px;
+                            overflow: elide;
+                        }
+                    }
+                }
+            }
+
+            // ------------------------------------------------------- the pages
+            Rectangle {
+                horizontal-stretch: 1;
+                background: Palette.background;
+
+                // ---------------------------------------------------------- library
+                VerticalBox {
+                    visible: root.page == 0;
+                    padding: 24px;
+                    spacing: 16px;
+
+                    HorizontalLayout {
+                        spacing: 12px;
+
+                        Text {
+                            text: "Library";
+                            color: Palette.foreground;
+                            font-size: 24px;
+                            font-weight: 700;
+                            vertical-align: center;
+                        }
+
+                        Rectangle { horizontal-stretch: 1; }
+
+                        Button {
+                            text: "Add game";
+                            primary: true;
+                            clicked => { root.add-game(); }
+                        }
+
+                        Button {
+                            text: "Launch";
+                            clicked => { root.launch(); }
+                        }
+
+                        Button {
+                            text: "Without emulator";
+                            clicked => { root.launch-without-emu(); }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 16px;
+
+                        Panel {
+                            width: 380px;
+
+                            ListView {
+                                for game[index] in root.games : GameRow {
+                                    game: game;
+                                    active: index == root.selected-game;
+                                    clicked => { root.select-game(index); }
+                                }
+                            }
+                        }
+
+                        Panel {
+                            horizontal-stretch: 1;
+
+                            ScrollView {
+                                VerticalLayout {
+                                    padding: 20px;
+                                    spacing: 4px;
+
+                                    HorizontalLayout {
+                                        spacing: 12px;
+
+                                        Text {
+                                            text: "Game settings";
+                                            color: Palette.foreground;
+                                            font-size: 18px;
+                                            font-weight: 700;
+                                            vertical-align: center;
+                                        }
+
+                                        Rectangle { horizontal-stretch: 1; }
+
+                                        Button {
+                                            text: "Save";
+                                            primary: true;
+                                            clicked => { root.save-game(); }
+                                        }
+
+                                        Button {
+                                            text: "Remove";
+                                            clicked => { root.remove-game(); }
+                                        }
+                                    }
+
+                                    Text {
+                                        text: "The values of the emulator are inherited from the global settings unless they are changed here.";
+                                        color: Palette.foreground.transparentize(0.45);
+                                        font-size: 12px;
+                                        wrap: word-wrap;
+                                    }
+
+                                    for field in root.game-fields : SettingRow {
+                                        field: field;
+                                        changed(key, value) => { root.game-field-changed(key, value); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ---------------------------------------------------------- runtime
+                VerticalBox {
+                    visible: root.page == 1;
+                    padding: 24px;
+                    spacing: 16px;
+
+                    HorizontalLayout {
+                        spacing: 12px;
+
+                        Text {
+                            text: "Runtime";
+                            color: Palette.foreground;
+                            font-size: 24px;
+                            font-weight: 700;
+                            vertical-align: center;
+                        }
+
+                        Rectangle { horizontal-stretch: 1; }
+
+                        Button {
+                            text: "Rescan";
+                            clicked => { root.refresh-all(); }
+                        }
+
+                        Button {
+                            text: "Stop all games";
+                            clicked => { root.stop-all(); }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 16px;
+
+                        Panel {
+                            width: 520px;
+
+                            ListView {
+                                for runtime in root.runtimes : RuntimeRow {
+                                    runtime: runtime;
+                                    active: runtime.selected;
+                                    clicked => { root.runtime-selected(runtime.path); }
+                                }
+                            }
+                        }
+
+                        Panel {
+                            horizontal-stretch: 1;
+
+                            ScrollView {
+                                VerticalLayout {
+                                    padding: 20px;
+                                    spacing: 12px;
+
+                                    Text {
+                                        text: "Runtime selection";
+                                        color: Palette.foreground;
+                                        font-size: 18px;
+                                        font-weight: 700;
+                                    }
+
+                                    Text {
+                                        text: "The list contains every Proton and Wine installation that was found on the system. The full path is shown so that duplicate installations can be told apart.";
+                                        color: Palette.foreground.transparentize(0.45);
+                                        font-size: 12px;
+                                        wrap: word-wrap;
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 8px;
+
+                                        Chip {
+                                            text: "Automatic";
+                                            active: root.runtime-kind == "auto";
+                                            horizontal-stretch: 1;
+                                            clicked => { root.setting-changed("runtime.kind", "auto"); }
+                                        }
+
+                                        Chip {
+                                            text: "Proton";
+                                            active: root.runtime-kind == "proton";
+                                            horizontal-stretch: 1;
+                                            clicked => { root.setting-changed("runtime.kind", "proton"); }
+                                        }
+
+                                        Chip {
+                                            text: "Wine";
+                                            active: root.runtime-kind == "wine";
+                                            horizontal-stretch: 1;
+                                            clicked => { root.setting-changed("runtime.kind", "wine"); }
+                                        }
+
+                                        Chip {
+                                            text: "Custom";
+                                            active: root.runtime-kind == "custom";
+                                            horizontal-stretch: 1;
+                                            clicked => { root.setting-changed("runtime.kind", "custom"); }
+                                        }
+                                    }
+
+                                    Text {
+                                        text: "WINEDLLOVERRIDES";
+                                        color: Palette.foreground;
+                                        font-size: 14px;
+                                        font-weight: 500;
+                                    }
+
+                                    Text {
+                                        text: "Overrides for the Wine libraries, for example \"winemenubuilder.exe=d\". Several overrides are separated by a semicolon.";
+                                        color: Palette.foreground.transparentize(0.45);
+                                        font-size: 11px;
+                                        wrap: word-wrap;
+                                    }
+
+                                    LineEdit {
+                                        text: root.wine-dll-overrides;
+                                        edited(value) => { root.setting-changed("runtime.wineDllOverrides", value); }
+                                    }
+
+                                    Text {
+                                        text: "Custom command";
+                                        color: Palette.foreground;
+                                        font-size: 14px;
+                                        font-weight: 500;
+                                    }
+
+                                    Text {
+                                        text: "The command that starts the game. The placeholders {exe} and {args} are replaced with the executable and its arguments.";
+                                        color: Palette.foreground.transparentize(0.45);
+                                        font-size: 11px;
+                                        wrap: word-wrap;
+                                    }
+
+                                    LineEdit {
+                                        text: root.custom-command;
+                                        edited(value) => { root.setting-changed("runtime.customCommand", value); }
+                                    }
+
+                                    Text {
+                                        text: "Proton compatibility data";
+                                        color: Palette.foreground;
+                                        font-size: 14px;
+                                        font-weight: 500;
+                                    }
+
+                                    LineEdit {
+                                        text: root.compat-data-path;
+                                        edited(value) => { root.setting-changed("runtime.compatDataPath", value); }
+                                    }
+
+                                    Text {
+                                        text: "SmartSteamEmu folder";
+                                        color: Palette.foreground;
+                                        font-size: 14px;
+                                        font-weight: 500;
+                                    }
+
+                                    LineEdit {
+                                        text: root.sse-folder;
+                                        edited(value) => { root.setting-changed("sseFolder", value); }
+                                    }
+
+                                    Text {
+                                        text: "Configuration file";
+                                        color: Palette.foreground;
+                                        font-size: 14px;
+                                        font-weight: 500;
+                                    }
+
+                                    LineEdit {
+                                        text: root.config-path;
+                                        edited(value) => { root.setting-changed("configPath", value); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ----------------------------------------------------------- steam
+                VerticalBox {
+                    visible: root.page == 2;
+                    padding: 24px;
+                    spacing: 16px;
+
+                    HorizontalLayout {
+                        spacing: 12px;
+
+                        Text {
+                            text: "Steam library";
+                            color: Palette.foreground;
+                            font-size: 24px;
+                            font-weight: 700;
+                            vertical-align: center;
+                        }
+
+                        Rectangle { horizontal-stretch: 1; }
+
+                        Button {
+                            text: "Rescan";
+                            clicked => { root.refresh-all(); }
+                        }
+                    }
+
+                    Text {
+                        text: root.steam-root != "" ? "Steam installation: " + root.steam-root
+                                                   : "No Steam installation was found on this system.";
+                        color: Palette.foreground.transparentize(0.45);
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+
+                    Panel {
+                        horizontal-stretch: 1;
+                        vertical-stretch: 1;
+
+                        ListView {
+                            for game[index] in root.steam-games : SteamRow {
+                                game: game;
+                                import-game => { root.import-steam(index); }
+                            }
+                        }
+                    }
+                }
+
+                // -------------------------------------------------------- settings
+                VerticalBox {
+                    visible: root.page == 3;
+                    padding: 24px;
+                    spacing: 16px;
+
+                    HorizontalLayout {
+                        spacing: 12px;
+
+                        Text {
+                            text: "Settings";
+                            color: Palette.foreground;
+                            font-size: 24px;
+                            font-weight: 700;
+                            vertical-align: center;
+                        }
+
+                        Rectangle { horizontal-stretch: 1; }
+
+                        Button {
+                            text: "Save";
+                            primary: true;
+                            clicked => { root.save-global(); }
+                        }
+                    }
+
+                    Text {
+                        text: "The global settings are used by every game that does not change them itself. They are stored in config.xml, the same file that the Windows launcher uses.";
+                        color: Palette.foreground.transparentize(0.45);
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+
+                    Panel {
+                        horizontal-stretch: 1;
+                        vertical-stretch: 1;
+
+                        ScrollView {
+                            VerticalLayout {
+                                padding: 20px;
+                                spacing: 4px;
+
+                                for field in root.global-fields : SettingRow {
+                                    field: field;
+                                    changed(key, value) => { root.global-field-changed(key, value); }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ------------------------------------------------------------- log
+                VerticalBox {
+                    visible: root.page == 4;
+                    padding: 24px;
+                    spacing: 16px;
+
+                    HorizontalLayout {
+                        spacing: 12px;
+
+                        Text {
+                            text: "Log";
+                            color: Palette.foreground;
+                            font-size: 24px;
+                            font-weight: 700;
+                            vertical-align: center;
+                        }
+
+                        Rectangle { horizontal-stretch: 1; }
+
+                        Button {
+                            text: "Clear";
+                            clicked => { root.clear-log(); }
+                        }
+                    }
+
+                    Panel {
+                        horizontal-stretch: 1;
+                        vertical-stretch: 1;
+
+                        TextEdit {
+                            read-only: true;
+                            wrap: word-wrap;
+                            font-family: "monospace";
+                            font-size: 12px;
+                            text: root.log-text;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
