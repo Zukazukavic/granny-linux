@@ -4,12 +4,8 @@ on:
   push:
     tags:
       - 'v*'
+  pull_request:
   workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Existing tag to publish the AppImage for'
-        required: false
-        type: string
 
 permissions:
   contents: write
@@ -65,6 +61,7 @@ jobs:
           name: SmartSteamEmu-Linux-AppImage
           path: ${{ steps.artifact.outputs.path }}
           if-no-files-found: error
+          retention-days: 14
 
   summary:
     name: Summary
