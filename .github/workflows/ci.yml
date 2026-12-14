@@ -97,13 +97,15 @@ jobs:
           set +e
           for log in fmt.log build.log test.log clippy.log; do
             [[ -f "$log" ]] || continue
+            # The compiler colourises its output – the escape sequences would
+            # break the search for the error lines.
+            plain="$(sed -r 's/\x1b\[[0-9;]*m//g' "$log")"
             for kind in error warning; do
-              block="$(grep -aE -A 10 "^${kind}(\\[|:)" "$log" | head -n 14)"
+              block="$(printf '%s\n' "$plain" | grep -aE -A 10 "^${kind}(\\[|:)" | head -n 14)"
               [[ -n "$block" ]] || continue
               message=""
               while IFS= read -r line; do
-                clean="$(printf '%s' "$line" | sed -r 's/\x1b\[[0-9;]*m//g')"
-                clean="${clean//'%'/'%25'}"
+                clean="${line//'%'/'%25'}"
                 clean="${clean//$'\r'/}"
                 if [[ -z "$message" ]]; then
                   message="$clean"
