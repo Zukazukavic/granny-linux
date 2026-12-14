@@ -99,6 +99,13 @@ fn extra_game_fields() -> Vec<UiFieldDesc> {
             &[],
             "The DLCs of the game as \"id=name\", separated by a semicolon. A leading minus disables the DLC.",
         ),
+        UiFieldDesc::new(
+            "DirectPatchList",
+            "Direct patches",
+            KIND_LIST,
+            &[],
+            "The direct patches of the game, separated by a comma",
+        ),
     ]
 }
 
