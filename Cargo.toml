@@ -6,7 +6,6 @@ rust-version = "1.82"
 description = "Native Linux launcher for the SmartSteamEmu Windows binaries (runs them through Proton)"
 license = "MIT"
 repository = "https://github.com/Zukazukavik/granny-linux"
-homepage = "https://github.com/Zukazukavik/granny-linux"
 readme = "README.md"
 build = "build.rs"
 keywords = ["smartsteamemu", "steam", "proton", "wine", "linux", "gui"]
