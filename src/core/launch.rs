@@ -169,7 +169,7 @@ pub fn build_launch_plan(options: &LaunchPlanOptions) -> LaunchPlan {
     if runtime.kind == RuntimeKind::Proton {
         let compat = compat_data_path
             .clone()
-            .unwrap_or_else(|| default_compat_data_path());
+            .unwrap_or_else(default_compat_data_path);
         env.insert(
             "STEAM_COMPAT_DATA_PATH".into(),
             compat.display().to_string(),
@@ -178,7 +178,7 @@ pub fn build_launch_plan(options: &LaunchPlanOptions) -> LaunchPlan {
             "STEAM_COMPAT_CLIENT_INSTALL_PATH".into(),
             steam_root
                 .clone()
-                .unwrap_or_else(|| home_dir())
+                .unwrap_or_else(home_dir)
                 .display()
                 .to_string(),
         );
