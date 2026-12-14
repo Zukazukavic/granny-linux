@@ -166,7 +166,7 @@ component Chip inherits Rectangle {
 // field decides which control is shown.
 component SettingRow inherits Rectangle {
     in property <SettingField> field;
-    callback changed(string key, string value);
+    callback changed(key: string, value: string);
 
     in-out property <string> text: "";
     in-out property <bool> flag: false;
@@ -455,21 +455,21 @@ export component MainWindow inherits Window {
     in-out property <int> selected-game: -1;
 
     // The actions that the host handles.
-    callback select-game(int index);
+    callback select-game(index: int);
     callback add-game();
     callback remove-game();
     callback save-game();
-    callback import-steam(int index);
+    callback import-steam(index: int);
     callback refresh-all();
     callback launch();
     callback launch-without-emu();
     callback stop-all();
     callback save-global();
     callback clear-log();
-    callback global-field-changed(string key, string value);
-    callback game-field-changed(string key, string value);
-    callback runtime-selected(string path);
-    callback setting-changed(string key, string value);
+    callback global-field-changed(key: string, value: string);
+    callback game-field-changed(key: string, value: string);
+    callback runtime-selected(path: string);
+    callback setting-changed(key: string, value: string);
 
     VerticalLayout {
         spacing: 0;
