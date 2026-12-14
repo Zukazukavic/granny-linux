@@ -71,95 +71,599 @@ const fn field(
 
 /// The settings of a single game (the properties of `CApp`).
 pub const GAME_FIELDS: &[FieldDesc] = &[
-    field("IconPath", "Icon", FieldKind::Text, &[], "Path of a custom icon"),
-    field("GameName", "Game name", FieldKind::Text, &[], "The name of the game in the library"),
-    field("Category", "Category", FieldKind::Text, &[], "Grouping of the game in the library"),
-    field("Path", "Executable", FieldKind::Text, &[], "The Windows executable of the game"),
-    field("CommandLine", "Command line", FieldKind::Text, &[], "Extra arguments for the game"),
-    field("StartIn", "Working directory", FieldKind::Text, &[], "The directory the game is started in"),
-    field("Persist", "Persist", FieldKind::Bool, &[], "Keep the save games between the runs"),
-    field("InjectDll", "Inject DLL", FieldKind::Bool, &[], "Inject the emulator into the game process"),
-    field("Use64Launcher", "Use the 64 bit loader", FieldKind::Bool, &[], "Start SmartSteamLoader_x64.exe"),
-    field("AvatarPath", "Avatar", FieldKind::Text, &[], "Path of the avatar image"),
-    field("PersonaName", "Persona name", FieldKind::Text, &[], "The name that is shown in the overlay"),
-    field("AppId", "AppID", FieldKind::Int, &[], "The Steam application id"),
-    field("SteamIdGeneration", "Steam ID generation", FieldKind::Choice, &["GenerateRandom", "GenerateFixed", "Manual"], "How the Steam id is created"),
-    field("ManualSteamId", "Manual Steam ID", FieldKind::Int, &[], "Used when the id is generated manually"),
-    field("Language", "Language", FieldKind::Text, &[], "The language of the Steam client"),
-    field("LowViolence", "Low violence", FieldKind::Tri, &[], "Disables the violent content of the overlay"),
-    field("StorageOnAppdata", "Store on appdata", FieldKind::Tri, &[], "Keeps the save games in the appdata directory"),
-    field("SeparateStorageByName", "Separate storage by name", FieldKind::Tri, &[], "Uses a separate directory per game"),
-    field("RemoteStoragePath", "Remote storage", FieldKind::Text, &[], "Directory of the remote storage"),
-    field("AutomaticallyJoinInvite", "Automatically join invites", FieldKind::Tri, &[], "Joins invitations without a prompt"),
-    field("EnableHTTP", "Enable HTTP", FieldKind::Tri, &[], "Enables the HTTP requests of the emulator"),
-    field("EnableInGameVoice", "In game voice", FieldKind::Tri, &[], "Enables the voice chat"),
-    field("EnableLobbyFilter", "Lobby filter", FieldKind::Tri, &[], "Filters the lobbies by the game version"),
-    field("DisableFriendList", "Disable friend list", FieldKind::Tri, &[], "Hides the friend list"),
-    field("DisableLeaderboard", "Disable leaderboard", FieldKind::Tri, &[], "Hides the leaderboard"),
-    field("SecuredServer", "Secured server", FieldKind::Tri, &[], "Signs the requests to the master server"),
+    field(
+        "IconPath",
+        "Icon",
+        FieldKind::Text,
+        &[],
+        "Path of a custom icon",
+    ),
+    field(
+        "GameName",
+        "Game name",
+        FieldKind::Text,
+        &[],
+        "The name of the game in the library",
+    ),
+    field(
+        "Category",
+        "Category",
+        FieldKind::Text,
+        &[],
+        "Grouping of the game in the library",
+    ),
+    field(
+        "Path",
+        "Executable",
+        FieldKind::Text,
+        &[],
+        "The Windows executable of the game",
+    ),
+    field(
+        "CommandLine",
+        "Command line",
+        FieldKind::Text,
+        &[],
+        "Extra arguments for the game",
+    ),
+    field(
+        "StartIn",
+        "Working directory",
+        FieldKind::Text,
+        &[],
+        "The directory the game is started in",
+    ),
+    field(
+        "Persist",
+        "Persist",
+        FieldKind::Bool,
+        &[],
+        "Keep the save games between the runs",
+    ),
+    field(
+        "InjectDll",
+        "Inject DLL",
+        FieldKind::Bool,
+        &[],
+        "Inject the emulator into the game process",
+    ),
+    field(
+        "Use64Launcher",
+        "Use the 64 bit loader",
+        FieldKind::Bool,
+        &[],
+        "Start SmartSteamLoader_x64.exe",
+    ),
+    field(
+        "AvatarPath",
+        "Avatar",
+        FieldKind::Text,
+        &[],
+        "Path of the avatar image",
+    ),
+    field(
+        "PersonaName",
+        "Persona name",
+        FieldKind::Text,
+        &[],
+        "The name that is shown in the overlay",
+    ),
+    field(
+        "AppId",
+        "AppID",
+        FieldKind::Int,
+        &[],
+        "The Steam application id",
+    ),
+    field(
+        "SteamIdGeneration",
+        "Steam ID generation",
+        FieldKind::Choice,
+        &["GenerateRandom", "GenerateFixed", "Manual"],
+        "How the Steam id is created",
+    ),
+    field(
+        "ManualSteamId",
+        "Manual Steam ID",
+        FieldKind::Int,
+        &[],
+        "Used when the id is generated manually",
+    ),
+    field(
+        "Language",
+        "Language",
+        FieldKind::Text,
+        &[],
+        "The language of the Steam client",
+    ),
+    field(
+        "LowViolence",
+        "Low violence",
+        FieldKind::Tri,
+        &[],
+        "Disables the violent content of the overlay",
+    ),
+    field(
+        "StorageOnAppdata",
+        "Store on appdata",
+        FieldKind::Tri,
+        &[],
+        "Keeps the save games in the appdata directory",
+    ),
+    field(
+        "SeparateStorageByName",
+        "Separate storage by name",
+        FieldKind::Tri,
+        &[],
+        "Uses a separate directory per game",
+    ),
+    field(
+        "RemoteStoragePath",
+        "Remote storage",
+        FieldKind::Text,
+        &[],
+        "Directory of the remote storage",
+    ),
+    field(
+        "AutomaticallyJoinInvite",
+        "Automatically join invites",
+        FieldKind::Tri,
+        &[],
+        "Joins invitations without a prompt",
+    ),
+    field(
+        "EnableHTTP",
+        "Enable HTTP",
+        FieldKind::Tri,
+        &[],
+        "Enables the HTTP requests of the emulator",
+    ),
+    field(
+        "EnableInGameVoice",
+        "In game voice",
+        FieldKind::Tri,
+        &[],
+        "Enables the voice chat",
+    ),
+    field(
+        "EnableLobbyFilter",
+        "Lobby filter",
+        FieldKind::Tri,
+        &[],
+        "Filters the lobbies by the game version",
+    ),
+    field(
+        "DisableFriendList",
+        "Disable friend list",
+        FieldKind::Tri,
+        &[],
+        "Hides the friend list",
+    ),
+    field(
+        "DisableLeaderboard",
+        "Disable leaderboard",
+        FieldKind::Tri,
+        &[],
+        "Hides the leaderboard",
+    ),
+    field(
+        "SecuredServer",
+        "Secured server",
+        FieldKind::Tri,
+        &[],
+        "Signs the requests to the master server",
+    ),
     field("VR", "VR", FieldKind::Tri, &[], "Enables the VR support"),
-    field("QuickJoinHotkey", "Quick join hotkey", FieldKind::Text, &[], "Hotkey that joins the current lobby"),
-    field("DisableGC", "Disable game statistics", FieldKind::Bool, &[], "Disables the Steam statistics"),
-    field("Offline", "Offline", FieldKind::Tri, &[], "Starts the game in offline mode"),
-    field("Extras", "Extras", FieldKind::Text, &[], "Additional lines for the launcher.ini"),
-    field("FailOnNonExistenceStats", "Fail on missing statistics", FieldKind::Bool, &[], "Fails the achievements without statistics"),
-    field("ListenPort", "Listen port", FieldKind::Int, &[], "The port of the server (-1 uses the global value)"),
-    field("MaximumPort", "Maximum port", FieldKind::Int, &[], "The last port of the range (-1 uses the global value)"),
-    field("DiscoveryInterval", "Discovery interval", FieldKind::Int, &[], "Seconds between two discoveries (-1 uses the global value)"),
-    field("MaximumConnection", "Maximum connections", FieldKind::Int, &[], "The number of players (-1 uses the global value)"),
-    field("DefaultDlcSubscribed", "Subscribe to the DLC by default", FieldKind::Bool, &[], "Activates every DLC unless it is disabled"),
-    field("EnableDebugLogging", "Debug log", FieldKind::Tri, &[], "Writes a detailed log"),
-    field("EnableOverlay", "Overlay", FieldKind::Tri, &[], "Shows the overlay"),
-    field("EnableOnlinePlay", "Online play", FieldKind::Tri, &[], "Enables the online features"),
-    field("EnableHookRefCount", "Hook reference count", FieldKind::Bool, &[], "Counts the hooks of the overlay"),
-    field("OnlineKey", "Online key", FieldKind::Text, &[], "The key of the online service"),
+    field(
+        "QuickJoinHotkey",
+        "Quick join hotkey",
+        FieldKind::Text,
+        &[],
+        "Hotkey that joins the current lobby",
+    ),
+    field(
+        "DisableGC",
+        "Disable game statistics",
+        FieldKind::Bool,
+        &[],
+        "Disables the Steam statistics",
+    ),
+    field(
+        "Offline",
+        "Offline",
+        FieldKind::Tri,
+        &[],
+        "Starts the game in offline mode",
+    ),
+    field(
+        "Extras",
+        "Extras",
+        FieldKind::Text,
+        &[],
+        "Additional lines for the launcher.ini",
+    ),
+    field(
+        "FailOnNonExistenceStats",
+        "Fail on missing statistics",
+        FieldKind::Bool,
+        &[],
+        "Fails the achievements without statistics",
+    ),
+    field(
+        "ListenPort",
+        "Listen port",
+        FieldKind::Int,
+        &[],
+        "The port of the server (-1 uses the global value)",
+    ),
+    field(
+        "MaximumPort",
+        "Maximum port",
+        FieldKind::Int,
+        &[],
+        "The last port of the range (-1 uses the global value)",
+    ),
+    field(
+        "DiscoveryInterval",
+        "Discovery interval",
+        FieldKind::Int,
+        &[],
+        "Seconds between two discoveries (-1 uses the global value)",
+    ),
+    field(
+        "MaximumConnection",
+        "Maximum connections",
+        FieldKind::Int,
+        &[],
+        "The number of players (-1 uses the global value)",
+    ),
+    field(
+        "DefaultDlcSubscribed",
+        "Subscribe to the DLC by default",
+        FieldKind::Bool,
+        &[],
+        "Activates every DLC unless it is disabled",
+    ),
+    field(
+        "EnableDebugLogging",
+        "Debug log",
+        FieldKind::Tri,
+        &[],
+        "Writes a detailed log",
+    ),
+    field(
+        "EnableOverlay",
+        "Overlay",
+        FieldKind::Tri,
+        &[],
+        "Shows the overlay",
+    ),
+    field(
+        "EnableOnlinePlay",
+        "Online play",
+        FieldKind::Tri,
+        &[],
+        "Enables the online features",
+    ),
+    field(
+        "EnableHookRefCount",
+        "Hook reference count",
+        FieldKind::Bool,
+        &[],
+        "Counts the hooks of the overlay",
+    ),
+    field(
+        "OnlineKey",
+        "Online key",
+        FieldKind::Text,
+        &[],
+        "The key of the online service",
+    ),
 ];
 
 /// The global settings (the properties of `CConfig`).
 pub const GLOBAL_FIELDS: &[FieldDesc] = &[
-    field("SortBy", "Sort by", FieldKind::Choice, &["SortByName", "SortByAppId", "SortByCategory", "SortByPath"], "The sort order of the library"),
-    field("GroupBy", "Group by", FieldKind::Choice, &["GroupByNone", "GroupByCategory"], "How the games are grouped"),
-    field("WindowSizeX", "Window width", FieldKind::Int, &[], "The remembered width of the window"),
-    field("WindowSizeY", "Window height", FieldKind::Int, &[], "The remembered height of the window"),
-    field("WindowPosX", "Window position X", FieldKind::Int, &[], "The remembered horizontal position"),
-    field("WindowPosY", "Window position Y", FieldKind::Int, &[], "The remembered vertical position"),
-    field("HideMissingShortcut", "Hide missing shortcuts", FieldKind::Bool, &[], "Hides the games whose shortcut is missing"),
-    field("HideToTray", "Hide to tray", FieldKind::Bool, &[], "Minimizes the launcher into the tray"),
-    field("ParanoidMode", "Paranoid mode", FieldKind::Bool, &[], "Hides the information that could identify the player"),
-    field("AvatarPath", "Avatar", FieldKind::Text, &[], "Path of the avatar image"),
-    field("PersonaName", "Persona name", FieldKind::Text, &[], "The default name of the player"),
-    field("SteamIdGeneration", "Steam ID generation", FieldKind::Choice, &["GenerateRandom", "GenerateFixed", "Manual"], "How the Steam id is created"),
-    field("ManualSteamId", "Manual Steam ID", FieldKind::Int, &[], "Used when the id is generated manually"),
-    field("Language", "Language", FieldKind::Text, &[], "The language of the Steam client"),
-    field("LowViolence", "Low violence", FieldKind::Bool, &[], "Disables the violent content of the overlay"),
-    field("StorageOnAppdata", "Store on appdata", FieldKind::Bool, &[], "Keeps the save games in the appdata directory"),
-    field("SeparateStorageByName", "Separate storage by name", FieldKind::Bool, &[], "Uses a separate directory per game"),
-    field("AutomaticallyJoinInvite", "Automatically join invites", FieldKind::Bool, &[], "Joins invitations without a prompt"),
-    field("EnableHTTP", "Enable HTTP", FieldKind::Bool, &[], "Enables the HTTP requests of the emulator"),
-    field("EnableInGameVoice", "In game voice", FieldKind::Bool, &[], "Enables the voice chat"),
-    field("EnableLobbyFilter", "Lobby filter", FieldKind::Bool, &[], "Filters the lobbies by the game version"),
-    field("DisableFriendList", "Disable friend list", FieldKind::Bool, &[], "Hides the friend list"),
-    field("DisableLeaderboard", "Disable leaderboard", FieldKind::Bool, &[], "Hides the leaderboard"),
-    field("SecuredServer", "Secured server", FieldKind::Bool, &[], "Signs the requests to the master server"),
-    field("EnableVR", "VR", FieldKind::Bool, &[], "Enables the VR support"),
-    field("Offline", "Offline", FieldKind::Bool, &[], "Starts the game in offline mode"),
-    field("QuickJoinHotkey", "Quick join hotkey", FieldKind::Text, &[], "Hotkey that joins the current lobby"),
-    field("EnableLog", "Debug log", FieldKind::Bool, &[], "Writes a detailed log"),
-    field("CleanLog", "Clean the log", FieldKind::Bool, &[], "Empties the log before a run"),
-    field("MarkLogHotkey", "Mark log hotkey", FieldKind::Text, &[], "Hotkey that marks a log entry"),
-    field("LogFilter", "Log filter", FieldKind::Text, &[], "Only the matching entries are written"),
-    field("Minidump", "Minidump", FieldKind::Bool, &[], "Writes a minidump when the game crashes"),
-    field("ListenPort", "Listen port", FieldKind::Int, &[], "The port of the server"),
-    field("MaximumPort", "Maximum port", FieldKind::Int, &[], "The last port of the range"),
-    field("DiscoveryInterval", "Discovery interval", FieldKind::Int, &[], "Seconds between two discoveries"),
-    field("MaximumConnection", "Maximum connections", FieldKind::Int, &[], "The number of players"),
-    field("AllowAnyoneConnect", "Allow anyone to connect", FieldKind::Bool, &[], "Does not ask for a password"),
-    field("AdminPass", "Admin password", FieldKind::Text, &[], "Password of the administration"),
-    field("EnableOverlay", "Overlay", FieldKind::Bool, &[], "Shows the overlay"),
-    field("EnableOnlinePlay", "Online play", FieldKind::Bool, &[], "Enables the online features"),
-    field("OverlayLanguage", "Overlay language", FieldKind::Text, &[], "Language of the overlay"),
-    field("OverlayScreenshotHotkey", "Screenshot hotkey", FieldKind::Text, &[], "Hotkey of the overlay screenshot"),
-    field("OnlineKey", "Online key", FieldKind::Text, &[], "The key of the online service"),
+    field(
+        "SortBy",
+        "Sort by",
+        FieldKind::Choice,
+        &["SortByName", "SortByAppId", "SortByCategory", "SortByPath"],
+        "The sort order of the library",
+    ),
+    field(
+        "GroupBy",
+        "Group by",
+        FieldKind::Choice,
+        &["GroupByNone", "GroupByCategory"],
+        "How the games are grouped",
+    ),
+    field(
+        "WindowSizeX",
+        "Window width",
+        FieldKind::Int,
+        &[],
+        "The remembered width of the window",
+    ),
+    field(
+        "WindowSizeY",
+        "Window height",
+        FieldKind::Int,
+        &[],
+        "The remembered height of the window",
+    ),
+    field(
+        "WindowPosX",
+        "Window position X",
+        FieldKind::Int,
+        &[],
+        "The remembered horizontal position",
+    ),
+    field(
+        "WindowPosY",
+        "Window position Y",
+        FieldKind::Int,
+        &[],
+        "The remembered vertical position",
+    ),
+    field(
+        "HideMissingShortcut",
+        "Hide missing shortcuts",
+        FieldKind::Bool,
+        &[],
+        "Hides the games whose shortcut is missing",
+    ),
+    field(
+        "HideToTray",
+        "Hide to tray",
+        FieldKind::Bool,
+        &[],
+        "Minimizes the launcher into the tray",
+    ),
+    field(
+        "ParanoidMode",
+        "Paranoid mode",
+        FieldKind::Bool,
+        &[],
+        "Hides the information that could identify the player",
+    ),
+    field(
+        "AvatarPath",
+        "Avatar",
+        FieldKind::Text,
+        &[],
+        "Path of the avatar image",
+    ),
+    field(
+        "PersonaName",
+        "Persona name",
+        FieldKind::Text,
+        &[],
+        "The default name of the player",
+    ),
+    field(
+        "SteamIdGeneration",
+        "Steam ID generation",
+        FieldKind::Choice,
+        &["GenerateRandom", "GenerateFixed", "Manual"],
+        "How the Steam id is created",
+    ),
+    field(
+        "ManualSteamId",
+        "Manual Steam ID",
+        FieldKind::Int,
+        &[],
+        "Used when the id is generated manually",
+    ),
+    field(
+        "Language",
+        "Language",
+        FieldKind::Text,
+        &[],
+        "The language of the Steam client",
+    ),
+    field(
+        "LowViolence",
+        "Low violence",
+        FieldKind::Bool,
+        &[],
+        "Disables the violent content of the overlay",
+    ),
+    field(
+        "StorageOnAppdata",
+        "Store on appdata",
+        FieldKind::Bool,
+        &[],
+        "Keeps the save games in the appdata directory",
+    ),
+    field(
+        "SeparateStorageByName",
+        "Separate storage by name",
+        FieldKind::Bool,
+        &[],
+        "Uses a separate directory per game",
+    ),
+    field(
+        "AutomaticallyJoinInvite",
+        "Automatically join invites",
+        FieldKind::Bool,
+        &[],
+        "Joins invitations without a prompt",
+    ),
+    field(
+        "EnableHTTP",
+        "Enable HTTP",
+        FieldKind::Bool,
+        &[],
+        "Enables the HTTP requests of the emulator",
+    ),
+    field(
+        "EnableInGameVoice",
+        "In game voice",
+        FieldKind::Bool,
+        &[],
+        "Enables the voice chat",
+    ),
+    field(
+        "EnableLobbyFilter",
+        "Lobby filter",
+        FieldKind::Bool,
+        &[],
+        "Filters the lobbies by the game version",
+    ),
+    field(
+        "DisableFriendList",
+        "Disable friend list",
+        FieldKind::Bool,
+        &[],
+        "Hides the friend list",
+    ),
+    field(
+        "DisableLeaderboard",
+        "Disable leaderboard",
+        FieldKind::Bool,
+        &[],
+        "Hides the leaderboard",
+    ),
+    field(
+        "SecuredServer",
+        "Secured server",
+        FieldKind::Bool,
+        &[],
+        "Signs the requests to the master server",
+    ),
+    field(
+        "EnableVR",
+        "VR",
+        FieldKind::Bool,
+        &[],
+        "Enables the VR support",
+    ),
+    field(
+        "Offline",
+        "Offline",
+        FieldKind::Bool,
+        &[],
+        "Starts the game in offline mode",
+    ),
+    field(
+        "QuickJoinHotkey",
+        "Quick join hotkey",
+        FieldKind::Text,
+        &[],
+        "Hotkey that joins the current lobby",
+    ),
+    field(
+        "EnableLog",
+        "Debug log",
+        FieldKind::Bool,
+        &[],
+        "Writes a detailed log",
+    ),
+    field(
+        "CleanLog",
+        "Clean the log",
+        FieldKind::Bool,
+        &[],
+        "Empties the log before a run",
+    ),
+    field(
+        "MarkLogHotkey",
+        "Mark log hotkey",
+        FieldKind::Text,
+        &[],
+        "Hotkey that marks a log entry",
+    ),
+    field(
+        "LogFilter",
+        "Log filter",
+        FieldKind::Text,
+        &[],
+        "Only the matching entries are written",
+    ),
+    field(
+        "Minidump",
+        "Minidump",
+        FieldKind::Bool,
+        &[],
+        "Writes a minidump when the game crashes",
+    ),
+    field(
+        "ListenPort",
+        "Listen port",
+        FieldKind::Int,
+        &[],
+        "The port of the server",
+    ),
+    field(
+        "MaximumPort",
+        "Maximum port",
+        FieldKind::Int,
+        &[],
+        "The last port of the range",
+    ),
+    field(
+        "DiscoveryInterval",
+        "Discovery interval",
+        FieldKind::Int,
+        &[],
+        "Seconds between two discoveries",
+    ),
+    field(
+        "MaximumConnection",
+        "Maximum connections",
+        FieldKind::Int,
+        &[],
+        "The number of players",
+    ),
+    field(
+        "AllowAnyoneConnect",
+        "Allow anyone to connect",
+        FieldKind::Bool,
+        &[],
+        "Does not ask for a password",
+    ),
+    field(
+        "AdminPass",
+        "Admin password",
+        FieldKind::Text,
+        &[],
+        "Password of the administration",
+    ),
+    field(
+        "EnableOverlay",
+        "Overlay",
+        FieldKind::Bool,
+        &[],
+        "Shows the overlay",
+    ),
+    field(
+        "EnableOnlinePlay",
+        "Online play",
+        FieldKind::Bool,
+        &[],
+        "Enables the online features",
+    ),
+    field(
+        "OverlayLanguage",
+        "Overlay language",
+        FieldKind::Text,
+        &[],
+        "Language of the overlay",
+    ),
+    field(
+        "OverlayScreenshotHotkey",
+        "Screenshot hotkey",
+        FieldKind::Text,
+        &[],
+        "Hotkey of the overlay screenshot",
+    ),
+    field(
+        "OnlineKey",
+        "Online key",
+        FieldKind::Text,
+        &[],
+        "The key of the online service",
+    ),
 ];
 
 /// A game of the library.
@@ -223,7 +727,10 @@ pub fn default_global_config() -> GlobalConfig {
     config.insert("HideToTray".into(), ConfigValue::Flag(false));
     config.insert("ParanoidMode".into(), ConfigValue::Flag(false));
     config.insert("AvatarPath".into(), ConfigValue::Text("avatar.png".into()));
-    config.insert("PersonaName".into(), ConfigValue::Text("AccountName".into()));
+    config.insert(
+        "PersonaName".into(),
+        ConfigValue::Text("AccountName".into()),
+    );
     config.insert(
         "SteamIdGeneration".into(),
         ConfigValue::Text("GenerateRandom".into()),
@@ -252,7 +759,10 @@ pub fn default_global_config() -> GlobalConfig {
         "MarkLogHotkey".into(),
         ConfigValue::Text("CTRL + ALT + M".into()),
     );
-    config.insert("LogFilter".into(), ConfigValue::Text("User Logged On".into()));
+    config.insert(
+        "LogFilter".into(),
+        ConfigValue::Text("User Logged On".into()),
+    );
     config.insert("Minidump".into(), ConfigValue::Flag(true));
     config.insert("ListenPort".into(), ConfigValue::Number(31313));
     config.insert("MaximumPort".into(), ConfigValue::Number(10));
@@ -293,15 +803,36 @@ pub fn default_game_entry() -> GameEntry {
     game.insert("ManualSteamId".into(), ConfigValue::Number(-1));
     game.insert("Language".into(), ConfigValue::Text(String::new()));
     game.insert("LowViolence".into(), ConfigValue::Number(INHERIT as i64));
-    game.insert("StorageOnAppdata".into(), ConfigValue::Number(INHERIT as i64));
-    game.insert("SeparateStorageByName".into(), ConfigValue::Number(INHERIT as i64));
+    game.insert(
+        "StorageOnAppdata".into(),
+        ConfigValue::Number(INHERIT as i64),
+    );
+    game.insert(
+        "SeparateStorageByName".into(),
+        ConfigValue::Number(INHERIT as i64),
+    );
     game.insert("RemoteStoragePath".into(), ConfigValue::Text(String::new()));
-    game.insert("AutomaticallyJoinInvite".into(), ConfigValue::Number(INHERIT as i64));
+    game.insert(
+        "AutomaticallyJoinInvite".into(),
+        ConfigValue::Number(INHERIT as i64),
+    );
     game.insert("EnableHTTP".into(), ConfigValue::Number(INHERIT as i64));
-    game.insert("EnableInGameVoice".into(), ConfigValue::Number(INHERIT as i64));
-    game.insert("EnableLobbyFilter".into(), ConfigValue::Number(INHERIT as i64));
-    game.insert("DisableFriendList".into(), ConfigValue::Number(INHERIT as i64));
-    game.insert("DisableLeaderboard".into(), ConfigValue::Number(INHERIT as i64));
+    game.insert(
+        "EnableInGameVoice".into(),
+        ConfigValue::Number(INHERIT as i64),
+    );
+    game.insert(
+        "EnableLobbyFilter".into(),
+        ConfigValue::Number(INHERIT as i64),
+    );
+    game.insert(
+        "DisableFriendList".into(),
+        ConfigValue::Number(INHERIT as i64),
+    );
+    game.insert(
+        "DisableLeaderboard".into(),
+        ConfigValue::Number(INHERIT as i64),
+    );
     game.insert("SecuredServer".into(), ConfigValue::Number(INHERIT as i64));
     game.insert("VR".into(), ConfigValue::Number(INHERIT as i64));
     game.insert("QuickJoinHotkey".into(), ConfigValue::Text(String::new()));
@@ -314,9 +845,15 @@ pub fn default_game_entry() -> GameEntry {
     game.insert("DiscoveryInterval".into(), ConfigValue::Number(-1));
     game.insert("MaximumConnection".into(), ConfigValue::Number(-1));
     game.insert("DefaultDlcSubscribed".into(), ConfigValue::Flag(true));
-    game.insert("EnableDebugLogging".into(), ConfigValue::Number(INHERIT as i64));
+    game.insert(
+        "EnableDebugLogging".into(),
+        ConfigValue::Number(INHERIT as i64),
+    );
     game.insert("EnableOverlay".into(), ConfigValue::Number(INHERIT as i64));
-    game.insert("EnableOnlinePlay".into(), ConfigValue::Number(INHERIT as i64));
+    game.insert(
+        "EnableOnlinePlay".into(),
+        ConfigValue::Number(INHERIT as i64),
+    );
     game.insert("EnableHookRefCount".into(), ConfigValue::Flag(true));
     game.insert("OnlineKey".into(), ConfigValue::Text(String::new()));
     game

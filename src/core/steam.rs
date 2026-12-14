@@ -76,7 +76,10 @@ pub fn read_library_folders(steam_root: &Path) -> Vec<PathBuf> {
     };
 
     let parsed = parse_vdf(&content);
-    let Some(root) = parsed.get("libraryfolders").and_then(|value| value.as_object()) else {
+    let Some(root) = parsed
+        .get("libraryfolders")
+        .and_then(|value| value.as_object())
+    else {
         return libraries;
     };
 

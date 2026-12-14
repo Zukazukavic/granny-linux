@@ -49,8 +49,7 @@ pub fn quote_arg(value: &str) -> String {
 
 /// The default Proton compatibility data directory.
 pub fn default_compat_data_path() -> PathBuf {
-    home_dir()
-        .join(".local/share/Steam/steamapps/compatdata/sse-linux")
+    home_dir().join(".local/share/Steam/steamapps/compatdata/sse-linux")
 }
 
 /// The default Wine prefix.
@@ -72,33 +71,39 @@ pub fn pick_runtime<'a>(
 
     if settings.kind == "proton" {
         if let Some(path) = &settings.proton_path {
-            if let Some(explicit) = candidates
-                .iter()
-                .find(|candidate| candidate.kind == RuntimeKind::Proton && candidate.path == Path::new(path))
-            {
+            if let Some(explicit) = candidates.iter().find(|candidate| {
+                candidate.kind == RuntimeKind::Proton && candidate.path == Path::new(path)
+            }) {
                 return Some(explicit);
             }
         }
-        return candidates.iter().find(|candidate| candidate.kind == RuntimeKind::Proton);
+        return candidates
+            .iter()
+            .find(|candidate| candidate.kind == RuntimeKind::Proton);
     }
 
     if settings.kind == "wine" {
         if let Some(path) = &settings.wine_path {
-            if let Some(explicit) = candidates
-                .iter()
-                .find(|candidate| candidate.kind == RuntimeKind::Wine && candidate.path == Path::new(path))
-            {
+            if let Some(explicit) = candidates.iter().find(|candidate| {
+                candidate.kind == RuntimeKind::Wine && candidate.path == Path::new(path)
+            }) {
                 return Some(explicit);
             }
         }
-        return candidates.iter().find(|candidate| candidate.kind == RuntimeKind::Wine);
+        return candidates
+            .iter()
+            .find(|candidate| candidate.kind == RuntimeKind::Wine);
     }
 
     // Automatic: Proton first (the best game compatibility), Wine as a fallback.
     candidates
         .iter()
         .find(|candidate| candidate.kind == RuntimeKind::Proton)
-        .or_else(|| candidates.iter().find(|candidate| candidate.kind == RuntimeKind::Wine))
+        .or_else(|| {
+            candidates
+                .iter()
+                .find(|candidate| candidate.kind == RuntimeKind::Wine)
+        })
 }
 
 /// The options of a launch.
@@ -140,9 +145,14 @@ pub fn build_launch_plan(options: &LaunchPlanOptions) -> LaunchPlan {
 
     if runtime.kind == RuntimeKind::Custom {
         let template = settings.custom_command.trim();
-        let command = template
-            .replace("{exe}", &quote_arg(windows_exe))
-            .replace("{args}", &args.iter().map(|arg| quote_arg(arg)).collect::<Vec<_>>().join(" "));
+        let command = template.replace("{exe}", &quote_arg(windows_exe)).replace(
+            "{args}",
+            &args
+                .iter()
+                .map(|arg| quote_arg(arg))
+                .collect::<Vec<_>>()
+                .join(" "),
+        );
         let mut parts = command.split_whitespace();
         let binary = parts.next().unwrap_or("").to_string();
         let rest: Vec<String> = parts.map(|part| part.to_string()).collect();
@@ -269,9 +279,14 @@ mod tests {
         assert_eq!(plan.prefix_args, vec!["runinprefix".to_string()]);
         assert_eq!(plan.args[0], "Z:\\home\\user\\loader.exe");
         assert_eq!(plan.args[1], "Z:\\home\\user\\launcher.ini");
-        assert_eq!(plan.env.get("WINEPREFIX").map(String::as_str), Some("/tmp/compat/pfx"));
         assert_eq!(
-            plan.env.get("STEAM_COMPAT_CLIENT_INSTALL_PATH").map(String::as_str),
+            plan.env.get("WINEPREFIX").map(String::as_str),
+            Some("/tmp/compat/pfx")
+        );
+        assert_eq!(
+            plan.env
+                .get("STEAM_COMPAT_CLIENT_INSTALL_PATH")
+                .map(String::as_str),
             Some("/usr/share/steam")
         );
         assert_eq!(
@@ -293,6 +308,9 @@ mod tests {
             steam_root: None,
             compat_data_path: Some(PathBuf::from("/tmp/compat")),
         });
-        assert_eq!(plan.mapper.to_windows("/tmp/compat/pfx/drive_c/games"), "C:\\games");
+        assert_eq!(
+            plan.mapper.to_windows("/tmp/compat/pfx/drive_c/games"),
+            "C:\\games"
+        );
     }
 }

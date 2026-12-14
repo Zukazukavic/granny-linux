@@ -211,7 +211,10 @@ pub fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
 /// When the application ships the emulator binaries they are copied into the
 /// user data directory on first run, because the AppImage mount is read-only
 /// and the loader needs to write logs and save data next to its DLLs.
-pub fn ensure_writable_sse_folder(paths: &AppPaths, bundled_folder: Option<&Path>) -> std::io::Result<(PathBuf, bool)> {
+pub fn ensure_writable_sse_folder(
+    paths: &AppPaths,
+    bundled_folder: Option<&Path>,
+) -> std::io::Result<(PathBuf, bool)> {
     fs::create_dir_all(&paths.data_dir)?;
     let target = &paths.sse_folder;
 

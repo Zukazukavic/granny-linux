@@ -125,7 +125,12 @@ fn tokenize(input: &str) -> Vec<Token> {
         // An unquoted token. Conditional expressions such as `[$WIN32]` are
         // ignored.
         let mut value = String::new();
-        while index < chars.len() && !chars[index].is_whitespace() && chars[index] != '{' && chars[index] != '}' && chars[index] != '"' {
+        while index < chars.len()
+            && !chars[index].is_whitespace()
+            && chars[index] != '{'
+            && chars[index] != '}'
+            && chars[index] != '"'
+        {
             value.push(chars[index]);
             index += 1;
         }
@@ -200,7 +205,11 @@ pub fn parse_vdf(input: &str) -> VdfObject {
             position += 1;
         }
     }
-    if tokens.get(position).map(|token| token.kind == TokenKind::Open) == Some(true) {
+    if tokens
+        .get(position)
+        .map(|token| token.kind == TokenKind::Open)
+        == Some(true)
+    {
         position += 1;
     }
 

@@ -218,11 +218,7 @@ fn build_fields(descs: &[UiFieldDesc], values: &BTreeMap<String, String>) -> Vec
         .map(|desc| {
             let raw = values.get(desc.key).cloned().unwrap_or_default();
             let options: Vec<SharedString> = match desc.kind {
-                KIND_TRI => vec![
-                    TRI_INHERIT.into(),
-                    TRI_OFF.into(),
-                    TRI_ON.into(),
-                ],
+                KIND_TRI => vec![TRI_INHERIT.into(), TRI_OFF.into(), TRI_ON.into()],
                 _ => desc.options.iter().map(|option| (*option).into()).collect(),
             };
             SettingField {
@@ -499,7 +495,8 @@ fn bundled_payload_folder() -> Option<PathBuf> {
         }
     }
     if let Some(appdir) = std::env::var_os("APPDIR") {
-        let path = PathBuf::from(appdir).join("usr/share/smartsteamemu-linux/resources/smartsteamemu");
+        let path =
+            PathBuf::from(appdir).join("usr/share/smartsteamemu-linux/resources/smartsteamemu");
         if path.is_dir() {
             return Some(path);
         }

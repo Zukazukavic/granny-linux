@@ -111,10 +111,10 @@ mod tests {
         settings.runtime.kind = "proton".into();
         settings.runtime.proton_path = Some("/usr/share/proton/proton".into());
         settings.runtime.wine_dll_overrides = "winemenubuilder.exe=d".into();
-        settings
-            .runtime
-            .env
-            .insert("STEAM_COMPAT_CLIENT_INSTALL_PATH".into(), "/usr/share/steam".into());
+        settings.runtime.env.insert(
+            "STEAM_COMPAT_CLIENT_INSTALL_PATH".into(),
+            "/usr/share/steam".into(),
+        );
 
         let text = serialise_settings(&settings);
         assert_eq!(parse_settings(&text), settings);

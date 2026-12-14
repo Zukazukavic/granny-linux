@@ -122,7 +122,9 @@ pub fn is_executable_file(path: &Path) -> bool {
 
 /// Returns `true` when the directory exists.
 fn is_directory(path: &Path) -> bool {
-    fs::metadata(path).map(|metadata| metadata.is_dir()).unwrap_or(false)
+    fs::metadata(path)
+        .map(|metadata| metadata.is_dir())
+        .unwrap_or(false)
 }
 
 /// Lists the entries of a directory (empty when it cannot be read).
@@ -130,7 +132,9 @@ fn read_dir_safe(dir: &Path) -> Vec<PathBuf> {
     let Ok(entries) = fs::read_dir(dir) else {
         return Vec::new();
     };
-    let mut result: Vec<PathBuf> = entries.filter_map(|entry| entry.ok().map(|entry| entry.path())).collect();
+    let mut result: Vec<PathBuf> = entries
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .collect();
     result.sort();
     result
 }
@@ -291,7 +295,10 @@ pub fn detect_proton() -> Vec<RuntimeCandidate> {
     let mut found: Vec<RuntimeCandidate> = Vec::new();
     let mut seen: Vec<PathBuf> = Vec::new();
 
-    let consider = |dir: &Path, source: RuntimeSource, found: &mut Vec<RuntimeCandidate>, seen: &mut Vec<PathBuf>| {
+    let consider = |dir: &Path,
+                    source: RuntimeSource,
+                    found: &mut Vec<RuntimeCandidate>,
+                    seen: &mut Vec<PathBuf>| {
         let canonical = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
         if seen.contains(&canonical) {
             return;
@@ -457,7 +464,8 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             fs::set_permissions(good.join("proton"), fs::Permissions::from_mode(0o755)).unwrap();
         }
-        let candidate = proton_from_dir(&good, RuntimeSource::Manual).expect("the runtime was not found");
+        let candidate =
+            proton_from_dir(&good, RuntimeSource::Manual).expect("the runtime was not found");
         assert_eq!(candidate.kind, RuntimeKind::Proton);
         assert!(candidate.usable);
         assert!(candidate.path.ends_with("proton"));

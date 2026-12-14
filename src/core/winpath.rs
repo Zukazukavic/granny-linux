@@ -109,7 +109,10 @@ impl PathMapper {
 
         if drive == 'C' {
             if let Some(root) = &self.drive_root {
-                return root.join(rest.trim_start_matches('/')).to_string_lossy().to_string();
+                return root
+                    .join(rest.trim_start_matches('/'))
+                    .to_string_lossy()
+                    .to_string();
             }
         }
         format!("/{rest}")
@@ -146,13 +149,19 @@ mod tests {
 
     #[test]
     fn converts_linux_paths_to_z_drive() {
-        assert_eq!(linux_to_windows_path("/home/user/game.exe"), "Z:\\home\\user\\game.exe");
+        assert_eq!(
+            linux_to_windows_path("/home/user/game.exe"),
+            "Z:\\home\\user\\game.exe"
+        );
         assert_eq!(linux_to_windows_path(""), "");
     }
 
     #[test]
     fn keeps_windows_paths() {
-        assert_eq!(linux_to_windows_path("C:\\games\\game.exe"), "C:\\games\\game.exe");
+        assert_eq!(
+            linux_to_windows_path("C:\\games\\game.exe"),
+            "C:\\games\\game.exe"
+        );
         assert!(is_windows_path("D:/games"));
         assert!(!is_windows_path("/home/user"));
     }
@@ -164,7 +173,13 @@ mod tests {
             mapper.to_windows("/tmp/compat/pfx/drive_c/games/game.exe"),
             "C:\\games\\game.exe"
         );
-        assert_eq!(mapper.to_windows("/home/user/game.exe"), "Z:\\home\\user\\game.exe");
-        assert_eq!(mapper.to_linux("C:\\games\\game.exe"), "/tmp/compat/pfx/drive_c/games/game.exe");
+        assert_eq!(
+            mapper.to_windows("/home/user/game.exe"),
+            "Z:\\home\\user\\game.exe"
+        );
+        assert_eq!(
+            mapper.to_linux("C:\\games\\game.exe"),
+            "/tmp/compat/pfx/drive_c/games/game.exe"
+        );
     }
 }

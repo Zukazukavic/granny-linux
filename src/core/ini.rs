@@ -70,7 +70,10 @@ pub fn build_launcher_ini(
         as_number(get_game("AutomaticallyJoinInvite")),
         as_flag(get_config("AutomaticallyJoinInvite")),
     );
-    let enable_http = tri(as_number(get_game("EnableHTTP")), as_flag(get_config("EnableHTTP")));
+    let enable_http = tri(
+        as_number(get_game("EnableHTTP")),
+        as_flag(get_config("EnableHTTP")),
+    );
     let enable_voice = tri(
         as_number(get_game("EnableInGameVoice")),
         as_flag(get_config("EnableInGameVoice")),
@@ -92,7 +95,10 @@ pub fn build_launcher_ini(
         as_flag(get_config("SecuredServer")),
     );
     let enable_vr = tri(as_number(get_game("VR")), as_flag(get_config("EnableVR")));
-    let offline = tri(as_number(get_game("Offline")), as_flag(get_config("Offline")));
+    let offline = tri(
+        as_number(get_game("Offline")),
+        as_flag(get_config("Offline")),
+    );
     let enable_overlay = tri(
         as_number(get_game("EnableOverlay")),
         as_flag(get_config("EnableOverlay")),
@@ -241,7 +247,10 @@ pub fn build_launcher_ini(
         "SteamClientPath64 = {}",
         to_windows_path(&format!("{sse_folder}/SmartSteamEmu64.dll"))
     ));
-    lines.push(format!("Persist = {}", i32::from(as_flag(get_game("Persist")))));
+    lines.push(format!(
+        "Persist = {}",
+        i32::from(as_flag(get_game("Persist")))
+    ));
     lines.push(format!(
         "ParanoidMode = {}",
         i32::from(as_flag(get_config("ParanoidMode")))
@@ -420,16 +429,13 @@ mod tests {
         let mut game = default_game_entry();
         game.insert("GameName".into(), ConfigValue::Text("Portal 2".into()));
         game.insert("AppId".into(), ConfigValue::Number(620));
-        game.insert("Path".into(), ConfigValue::Text("/games/portal2.exe".into()));
+        game.insert(
+            "Path".into(),
+            ConfigValue::Text("/games/portal2.exe".into()),
+        );
 
         let config = default_global_config();
-        let ini = build_launcher_ini(
-            &game,
-            &config,
-            "/opt/sse",
-            &|path: &str| windows(path),
-            "",
-        );
+        let ini = build_launcher_ini(&game, &config, "/opt/sse", &|path: &str| windows(path), "");
 
         for section in [
             "[Launcher]",
@@ -492,7 +498,10 @@ mod tests {
     #[test]
     fn the_chinese_languages_are_converted() {
         let mut game = default_game_entry();
-        game.insert("Language".into(), ConfigValue::Text("Simplified Chinese".into()));
+        game.insert(
+            "Language".into(),
+            ConfigValue::Text("Simplified Chinese".into()),
+        );
 
         let mut config = default_global_config();
         config.insert(
@@ -500,7 +509,13 @@ mod tests {
             ConfigValue::Text("Traditional Chinese".into()),
         );
 
-        let ini = build_launcher_ini(&game, &config, "/opt/sse", &|path: &str| path.to_string(), "");
+        let ini = build_launcher_ini(
+            &game,
+            &config,
+            "/opt/sse",
+            &|path: &str| path.to_string(),
+            "",
+        );
         assert!(ini.contains("Language = schinese"), "{ini}");
         assert!(ini.contains("Language = tchinese"), "{ini}");
     }

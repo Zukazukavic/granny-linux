@@ -242,7 +242,10 @@ fn decode_entities(value: &str) -> String {
                 "quot" => Some('"'),
                 "apos" => Some('\''),
                 _ => {
-                    if let Some(hex) = entity.strip_prefix("#x").or_else(|| entity.strip_prefix("#X")) {
+                    if let Some(hex) = entity
+                        .strip_prefix("#x")
+                        .or_else(|| entity.strip_prefix("#X"))
+                    {
                         u32::from_str_radix(hex, 16).ok().and_then(char::from_u32)
                     } else {
                         entity
@@ -389,7 +392,8 @@ fn find(chars: &[char], from: usize, needle: &str) -> Option<usize> {
     if needle.is_empty() || chars.len() < needle.len() {
         return None;
     }
-    (from..=chars.len() - needle.len()).find(|&start| chars[start..start + needle.len()] == needle[..])
+    (from..=chars.len() - needle.len())
+        .find(|&start| chars[start..start + needle.len()] == needle[..])
 }
 
 /// Finds the `>` that closes a tag, ignoring the ones inside attribute values.
@@ -437,8 +441,16 @@ fn dlc_list(node: Option<&XmlNode>) -> Vec<DlcEntry> {
     node.children_named("Dlc")
         .into_iter()
         .map(|dlc| DlcEntry {
-            dlc_id: dlc.child_text("DlcId").unwrap_or_default().trim().to_string(),
-            dlc_name: dlc.child_text("DlcName").unwrap_or_default().trim().to_string(),
+            dlc_id: dlc
+                .child_text("DlcId")
+                .unwrap_or_default()
+                .trim()
+                .to_string(),
+            dlc_name: dlc
+                .child_text("DlcName")
+                .unwrap_or_default()
+                .trim()
+                .to_string(),
             disabled: matches!(
                 dlc.child_text("Disabled").unwrap_or_default().trim(),
                 "true" | "1" | "True"
@@ -470,7 +482,10 @@ pub fn parse_config(text: &str) -> GlobalConfig {
             "BroadcastAddress".into(),
             ConfigValue::List(string_list(app_node.child("BroadcastAddress"))),
         );
-        app.insert("DlcList".into(), ConfigValue::Dlcs(dlc_list(app_node.child("DlcList"))));
+        app.insert(
+            "DlcList".into(),
+            ConfigValue::Dlcs(dlc_list(app_node.child("DlcList"))),
+        );
         app.insert(
             "DirectPatchList".into(),
             ConfigValue::List(string_list(app_node.child("DirectPatchList"))),
@@ -515,7 +530,9 @@ pub fn parse_config(text: &str) -> GlobalConfig {
                 let text = text.trim();
                 let value = match desc.kind {
                     FieldKind::Bool => ConfigValue::Flag(matches!(text, "true" | "1" | "True")),
-                    FieldKind::Int | FieldKind::Tri => ConfigValue::Number(text.parse().unwrap_or(0)),
+                    FieldKind::Int | FieldKind::Tri => {
+                        ConfigValue::Number(text.parse().unwrap_or(0))
+                    }
                     _ => ConfigValue::Text(text.to_string()),
                 };
                 config.insert(desc.key.to_string(), value);
@@ -536,7 +553,10 @@ mod tests {
         let mut app = default_game_entry();
         app.insert("GameName".into(), ConfigValue::Text("Portal 2".into()));
         app.insert("AppId".into(), ConfigValue::Number(620));
-        app.insert("BroadcastAddress".into(), ConfigValue::List(vec!["1.2.3.4".into()]));
+        app.insert(
+            "BroadcastAddress".into(),
+            ConfigValue::List(vec!["1.2.3.4".into()]),
+        );
         config.insert("m_Apps".into(), ConfigValue::Games(vec![app]));
 
         let xml = serialise_config(&config);

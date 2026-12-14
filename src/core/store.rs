@@ -135,7 +135,9 @@ impl AppStore {
                     files: Some(crate::core::paths::inspect_payload(&folder)),
                     complete: true,
                 };
-                let changed = copied || self.settings.sse_folder.as_deref() != Some(folder.to_str().unwrap_or_default());
+                let changed = copied
+                    || self.settings.sse_folder.as_deref()
+                        != Some(folder.to_str().unwrap_or_default());
                 self.settings.sse_folder = Some(folder.display().to_string());
                 if changed {
                     self.persist_settings();
@@ -275,10 +277,7 @@ impl AppStore {
             let _ = ensure_dir(parent);
         }
         if let Err(error) = fs::write(&target, serialise_config(&self.config)) {
-            self.log(format!(
-                "Could not write {}: {error}",
-                target.display()
-            ));
+            self.log(format!("Could not write {}: {error}", target.display()));
         }
     }
 
@@ -356,7 +355,12 @@ impl AppStore {
     }
 
     /// Starts a game through the SmartSteamEmu loader.
-    pub fn launch(&mut self, game: &GameEntry, extra_args: &str, without_emu: bool) -> LaunchResult {
+    pub fn launch(
+        &mut self,
+        game: &GameEntry,
+        extra_args: &str,
+        without_emu: bool,
+    ) -> LaunchResult {
         if !self.payload.complete {
             return LaunchResult {
                 ok: false,
@@ -416,7 +420,12 @@ Compatibility) or plain Wine and try again."
             if !extra_args.is_empty() {
                 args.push(extra_args.to_string());
             }
-            return self.spawn_process(&plan.command, &[plan.prefix_args.clone(), args].concat(), &plan.env, &plan.description);
+            return self.spawn_process(
+                &plan.command,
+                &[plan.prefix_args.clone(), args].concat(),
+                &plan.env,
+                &plan.description,
+            );
         }
 
         let ini_text = build_launcher_ini(
@@ -629,7 +638,10 @@ mod tests {
         let (store, base) = temp_store();
         let mut game = empty_game();
         game.insert("GameName".into(), ConfigValue::Text("Portal 2".into()));
-        game.insert("Path".into(), ConfigValue::Text("/games/portal2.exe".into()));
+        game.insert(
+            "Path".into(),
+            ConfigValue::Text("/games/portal2.exe".into()),
+        );
         let ini = store.preview_ini(&game, "");
         assert!(ini.contains("[Launcher]"));
         assert!(ini.contains("AppId = 0"));

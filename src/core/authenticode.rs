@@ -36,7 +36,10 @@ impl SteamApiStatus {
             return "steam_api.dll was not found".into();
         }
         if self.signed {
-            return format!("Signed by {}", self.signers.first().cloned().unwrap_or_default());
+            return format!(
+                "Signed by {}",
+                self.signers.first().cloned().unwrap_or_default()
+            );
         }
         match &self.error {
             Some(error) => error.clone(),
@@ -61,12 +64,8 @@ fn find_certificate_table(buffer: &[u8]) -> Option<CertificateTable> {
         return None; // 'MZ'
     }
 
-    let pe_offset = u32::from_le_bytes([
-        buffer[0x3c],
-        buffer[0x3d],
-        buffer[0x3e],
-        buffer[0x3f],
-    ]) as usize;
+    let pe_offset =
+        u32::from_le_bytes([buffer[0x3c], buffer[0x3d], buffer[0x3e], buffer[0x3f]]) as usize;
     if pe_offset + 24 > buffer.len() {
         return None;
     }
@@ -144,9 +143,7 @@ fn extract_der_strings(der: &[u8]) -> Vec<String> {
         }
 
         let slice = &der[start..end];
-        let printable = slice
-            .iter()
-            .all(|byte| (0x20..=0x7e).contains(byte));
+        let printable = slice.iter().all(|byte| (0x20..=0x7e).contains(byte));
         if printable {
             let value = String::from_utf8_lossy(slice).trim().to_string();
             if !value.is_empty() {
@@ -213,7 +210,10 @@ pub fn verify_steam_api(file_path: &Path) -> SteamApiStatus {
         }
     }
     status.signers = unique;
-    status.signed = status.signers.iter().any(|signer| signer.to_lowercase().contains("valve"));
+    status.signed = status
+        .signers
+        .iter()
+        .any(|signer| signer.to_lowercase().contains("valve"));
     if !status.signed {
         status.error = Some(if status.signers.is_empty() {
             "No signer information found".to_string()
@@ -256,7 +256,8 @@ mod tests {
                 buffer[offset..].copy_from_slice(bytes);
             }
             None => {
-                buffer[certificate_entry..certificate_entry + 4].copy_from_slice(&0u32.to_le_bytes());
+                buffer[certificate_entry..certificate_entry + 4]
+                    .copy_from_slice(&0u32.to_le_bytes());
                 buffer[certificate_entry + 4..certificate_entry + 8]
                     .copy_from_slice(&0u32.to_le_bytes());
             }
@@ -297,7 +298,10 @@ mod tests {
         let status = verify_steam_api(&path);
         assert!(status.exists);
         assert!(status.signed, "the Valve signature was not detected");
-        assert_eq!(status.signers.first().map(String::as_str), Some("Valve Corporation"));
+        assert_eq!(
+            status.signers.first().map(String::as_str),
+            Some("Valve Corporation")
+        );
         assert_eq!(status.sha256.len(), 64);
         let _ = fs::remove_file(path);
     }
@@ -322,7 +326,10 @@ mod tests {
         let status = verify_steam_api(&path);
         assert!(status.exists);
         assert!(!status.signed);
-        assert_eq!(status.error.as_deref(), Some("No Authenticode signature found"));
+        assert_eq!(
+            status.error.as_deref(),
+            Some("No Authenticode signature found")
+        );
         let _ = fs::remove_file(path);
     }
 }
