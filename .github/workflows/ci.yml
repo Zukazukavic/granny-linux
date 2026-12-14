@@ -12,8 +12,9 @@ permissions:
 jobs:
   format:
     name: Format the sources
-    if: github.event_name == 'push'
     runs-on: ubuntu-22.04
+    outputs:
+      sha: ${{ steps.revision.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
 
@@ -23,23 +24,40 @@ jobs:
           components: rustfmt
 
       - name: Format the sources with rustfmt
+        id: formatting
         run: |
           set -euo pipefail
           cargo fmt --all
           if git diff --quiet; then
             echo "The sources are already formatted."
-            exit 0
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
+
+      # The formatting is committed to the branch, so that the build is done
+      # with the very same sources that the check below verifies. The push of
+      # the bot does not trigger another run of the workflow.
+      - name: Commit the formatting
+        if: steps.formatting.outputs.changed == 'true' && github.event_name == 'push'
+        run: |
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -am "style: format the sources with rustfmt"
           git push
 
+      - name: Remember the revision
+        id: revision
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
   check:
     name: Build and test
+    needs: format
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.format.outputs.sha }}
 
       - name: Install the system dependencies
         run: |
@@ -100,12 +118,19 @@ jobs:
             # The compiler colourises its output – the escape sequences would
             # break the search for the error lines.
             plain="$(sed -r 's/\x1b\[[0-9;]*m//g' "$log")"
-            for kind in error warning test; do
+            for kind in error warning diff test; do
               case "$kind" in
                 error)   pattern='^error(\[|:)' ;;
                 warning) pattern='^warning(\[|:)' ;;
+                diff)    pattern='^Diff in ' ;;
                 test)    pattern='FAILED|panicked at|assertion failed|test result:' ;;
               esac
+              # Every log reports the errors and the warnings, only the log of
+              # the formatter reports the diffs and only the log of the tests
+              # reports the results of the tests.
+              if [[ "$kind" == diff && "$log" != fmt.log ]]; then
+                continue
+              fi
               if [[ "$kind" == test && "$log" != test.log ]]; then
                 continue
               fi
