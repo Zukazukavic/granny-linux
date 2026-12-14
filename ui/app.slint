@@ -97,7 +97,7 @@ component NavItem inherits Rectangle {
             color: root.active ? Palette.accent-foreground : Palette.foreground;
             font-size: 14px;
             font-weight: 600;
-            vertical-align: center;
+            vertical-alignment: center;
         }
 
         Rectangle { horizontal-stretch: 1; }
@@ -106,7 +106,7 @@ component NavItem inherits Rectangle {
             text: root.badge;
             color: Palette.foreground.transparentize(0.45);
             font-size: 12px;
-            vertical-align: center;
+            vertical-alignment: center;
             visible: root.badge != "";
         }
     }
@@ -155,8 +155,8 @@ component Chip inherits Rectangle {
         color: root.active ? Palette.accent-foreground : Palette.foreground;
         font-size: 13px;
         font-weight: 500;
-        horizontal-align: center;
-        vertical-align: center;
+        horizontal-alignment: center;
+        vertical-alignment: center;
         width: 100%;
         overflow: elide;
     }
@@ -256,7 +256,7 @@ component GameRow inherits Rectangle {
     in property <bool> active;
     callback clicked();
 
-    width: parent.width;
+    width: 100%;
     min-height: 64px;
     border-radius: 12px;
 
@@ -309,7 +309,7 @@ component RuntimeRow inherits Rectangle {
     in property <bool> active;
     callback clicked();
 
-    width: parent.width;
+    width: 100%;
     min-height: 72px;
     border-radius: 12px;
 
@@ -355,7 +355,7 @@ component RuntimeRow inherits Rectangle {
                 text: root.runtime.source;
                 color: Palette.foreground.transparentize(0.45);
                 font-size: 11px;
-                vertical-align: center;
+                vertical-alignment: center;
             }
         }
 
@@ -380,7 +380,7 @@ component SteamRow inherits Rectangle {
     in property <SteamItem> game;
     callback import-game();
 
-    width: parent.width;
+    width: 100%;
     min-height: 64px;
     border-radius: 12px;
 
@@ -491,14 +491,14 @@ export component MainWindow inherits Window {
                     color: Palette.foreground;
                     font-size: 21px;
                     font-weight: 700;
-                    vertical-align: center;
+                    vertical-alignment: center;
                 }
 
                 Text {
                     text: "Linux launcher";
                     color: Palette.foreground.transparentize(0.45);
                     font-size: 13px;
-                    vertical-align: center;
+                    vertical-alignment: center;
                 }
 
                 Rectangle { horizontal-stretch: 1; }
@@ -507,10 +507,10 @@ export component MainWindow inherits Window {
                     text: root.status-text;
                     color: Palette.foreground.transparentize(0.45);
                     font-size: 13px;
-                    vertical-align: center;
+                    vertical-alignment: center;
                     overflow: elide;
                     max-width: 420px;
-                    horizontal-align: right;
+                    horizontal-alignment: right;
                 }
             }
         }
@@ -608,7 +608,7 @@ export component MainWindow inherits Window {
                             color: Palette.foreground;
                             font-size: 24px;
                             font-weight: 700;
-                            vertical-align: center;
+                            vertical-alignment: center;
                         }
 
                         Rectangle { horizontal-stretch: 1; }
@@ -661,7 +661,7 @@ export component MainWindow inherits Window {
                                             color: Palette.foreground;
                                             font-size: 18px;
                                             font-weight: 700;
-                                            vertical-align: center;
+                                            vertical-alignment: center;
                                         }
 
                                         Rectangle { horizontal-stretch: 1; }
@@ -709,7 +709,7 @@ export component MainWindow inherits Window {
                             color: Palette.foreground;
                             font-size: 24px;
                             font-weight: 700;
-                            vertical-align: center;
+                            vertical-alignment: center;
                         }
 
                         Rectangle { horizontal-stretch: 1; }
@@ -887,7 +887,7 @@ export component MainWindow inherits Window {
                             color: Palette.foreground;
                             font-size: 24px;
                             font-weight: 700;
-                            vertical-align: center;
+                            vertical-alignment: center;
                         }
 
                         Rectangle { horizontal-stretch: 1; }
@@ -933,7 +933,7 @@ export component MainWindow inherits Window {
                             color: Palette.foreground;
                             font-size: 24px;
                             font-weight: 700;
-                            vertical-align: center;
+                            vertical-alignment: center;
                         }
 
                         Rectangle { horizontal-stretch: 1; }
@@ -984,7 +984,7 @@ export component MainWindow inherits Window {
                             color: Palette.foreground;
                             font-size: 24px;
                             font-weight: 700;
-                            vertical-align: center;
+                            vertical-alignment: center;
                         }
 
                         Rectangle { horizontal-stretch: 1; }
