@@ -202,21 +202,15 @@ impl AppStore {
     /// (Steam or not) or by their category.
     pub fn games(&self) -> Vec<GameEntry> {
         let mut games = game_list(&self.config);
-        match as_text(self.config.get("SortBy")).as_str() {
-            "SortByName" => {
-                games.sort_by_key(|game| as_text(game.get("GameName")).to_lowercase());
-            }
-            // `SortByDateAdded` keeps the order in which the games were added.
-            _ => {}
+        // `SortByDateAdded` keeps the order in which the games were added.
+        if as_text(self.config.get("SortBy")) == "SortByName" {
+            games.sort_by_key(|game| as_text(game.get("GameName")).to_lowercase());
         }
-        match as_text(self.config.get("GroupBy")).as_str() {
-            "GroupByType" => {
-                games.sort_by_key(|game| u8::from(as_number(game.get("AppId")) == 0));
-            }
-            "GroupByCategory" => {
-                games.sort_by_key(|game| as_text(game.get("Category")).to_lowercase());
-            }
-            _ => {}
+        if as_text(self.config.get("GroupBy")) == "GroupByType" {
+            games.sort_by_key(|game| u8::from(as_number(game.get("AppId")) == 0));
+        }
+        if as_text(self.config.get("GroupBy")) == "GroupByCategory" {
+            games.sort_by_key(|game| as_text(game.get("Category")).to_lowercase());
         }
         games
     }
