@@ -252,9 +252,11 @@ mod tests {
             proton("/usr/share/steam/compatibilitytools.d/proton-cachyos-slr/proton"),
             proton("/opt/Proton-9.0/proton"),
         ];
-        let mut settings = RuntimeSettings::default();
-        settings.kind = "proton".into();
-        settings.proton_path = Some("/opt/Proton-9.0/proton".into());
+        let settings = RuntimeSettings {
+            kind: "proton".into(),
+            proton_path: Some("/opt/Proton-9.0/proton".into()),
+            ..Default::default()
+        };
         let picked = pick_runtime(&candidates, &settings).unwrap();
         assert_eq!(picked.path, PathBuf::from("/opt/Proton-9.0/proton"));
     }

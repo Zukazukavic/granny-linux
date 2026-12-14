@@ -106,15 +106,21 @@ mod tests {
 
     #[test]
     fn round_trips_the_settings() {
-        let mut settings = AppSettings::default();
-        settings.config_path = Some("/tmp/config.xml".into());
-        settings.runtime.kind = "proton".into();
-        settings.runtime.proton_path = Some("/usr/share/proton/proton".into());
-        settings.runtime.wine_dll_overrides = "winemenubuilder.exe=d".into();
-        settings.runtime.env.insert(
+        let mut runtime = RuntimeSettings {
+            kind: "proton".into(),
+            proton_path: Some("/usr/share/proton/proton".into()),
+            wine_dll_overrides: "winemenubuilder.exe=d".into(),
+            ..Default::default()
+        };
+        runtime.env.insert(
             "STEAM_COMPAT_CLIENT_INSTALL_PATH".into(),
             "/usr/share/steam".into(),
         );
+        let settings = AppSettings {
+            config_path: Some("/tmp/config.xml".into()),
+            runtime,
+            ..Default::default()
+        };
 
         let text = serialise_settings(&settings);
         assert_eq!(parse_settings(&text), settings);

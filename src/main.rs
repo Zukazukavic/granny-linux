@@ -913,9 +913,11 @@ mod tests {
 
     #[test]
     fn the_runtime_settings_survive_a_round_trip() {
-        let mut settings = RuntimeSettings::default();
-        settings.kind = "proton".into();
-        settings.wine_dll_overrides = "winemenubuilder.exe=d".into();
+        let settings = RuntimeSettings {
+            kind: "proton".into(),
+            wine_dll_overrides: "winemenubuilder.exe=d".into(),
+            ..Default::default()
+        };
         let text = crate::core::persist::serialise_settings(&AppSettings {
             runtime: settings.clone(),
             ..Default::default()

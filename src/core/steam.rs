@@ -59,12 +59,9 @@ pub fn find_steam_root() -> Option<PathBuf> {
         PathBuf::from("/usr/share/steam"),
         PathBuf::from("/usr/local/share/steam"),
     ];
-    for candidate in candidates {
-        if candidate.join("steamapps").is_dir() || candidate.join("userdata").is_dir() {
-            return Some(candidate);
-        }
-    }
-    None
+    candidates
+        .into_iter()
+        .find(|candidate| candidate.join("steamapps").is_dir() || candidate.join("userdata").is_dir())
 }
 
 /// Extracts the library folders from `libraryfolders.vdf`.
@@ -172,9 +169,7 @@ fn pick_executable(folder: &Path) -> Option<PathBuf> {
     } else {
         &preferred
     };
-    let Some(first) = pool.first() else {
-        return None;
-    };
+    let first = pool.first()?;
 
     // Prefer an executable that shares the name of the install folder.
     let folder_name = folder
@@ -296,7 +291,7 @@ pub fn scan_steam(steam_root: Option<&Path>) -> Option<SteamLibrary> {
         }
     }
 
-    games.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    games.sort_by_key(|game| game.name.to_lowercase());
 
     Some(SteamLibrary {
         steam_root: root,
