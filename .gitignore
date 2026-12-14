@@ -1,0 +1,15 @@
+node_modules/
+out/
+dist/
+release/
+*.log
+.DS_Store
+.idea/
+.vscode/
+*.tsbuildinfo
+.vite/
+
+# Locally cached SmartSteamEmu payload (fetched by scripts/fetch-sse-payload.sh)
+resources/smartsteamemu/*
+!resources/smartsteamemu/README.md
+!resources/smartsteamemu/.gitkeep
