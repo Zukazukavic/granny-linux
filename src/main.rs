@@ -82,7 +82,6 @@ fn ui_desc(desc: &FieldDesc) -> UiFieldDesc {
     )
 }
 
-/// The additional global settings that are lists.
 /// The additional settings of a game.
 fn extra_game_fields() -> Vec<UiFieldDesc> {
     vec![
