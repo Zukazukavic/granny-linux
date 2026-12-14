@@ -126,6 +126,7 @@ fn value_text(value: Option<&ConfigValue>, kind: FieldKind) -> String {
             }
         }
         FieldKind::Int | FieldKind::Tri => as_number(value).to_string(),
+        FieldKind::List => as_list(value).join(", "),
         _ => as_text(value),
     }
 }
@@ -179,11 +180,10 @@ xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">",
     }
 
     for desc in GLOBAL_FIELDS {
-        match desc.key {
-            "MasterServerAddress" | "BroadcastAddress" | "BanList" => {
-                writer.string_list(desc.key, &as_list(config.get(desc.key)));
-            }
-            _ => writer.leaf(desc.key, &value_text(config.get(desc.key), desc.kind)),
+        if desc.kind == FieldKind::List {
+            writer.string_list(desc.key, &as_list(config.get(desc.key)));
+        } else {
+            writer.leaf(desc.key, &value_text(config.get(desc.key), desc.kind));
         }
     }
 
@@ -516,27 +516,22 @@ pub fn parse_config(text: &str) -> GlobalConfig {
     }
 
     for desc in GLOBAL_FIELDS {
-        match desc.key {
-            "MasterServerAddress" | "BroadcastAddress" | "BanList" => {
+        if desc.kind == FieldKind::List {
+            if root.child(desc.key).is_some() {
                 let values = string_list(root.child(desc.key));
-                if root.child(desc.key).is_some() {
-                    config.insert(desc.key.to_string(), ConfigValue::List(values));
-                }
+                config.insert(desc.key.to_string(), ConfigValue::List(values));
             }
-            _ => {
-                let Some(text) = root.child_text(desc.key) else {
-                    continue;
-                };
-                let text = text.trim();
-                let value = match desc.kind {
-                    FieldKind::Bool => ConfigValue::Flag(matches!(text, "true" | "1" | "True")),
-                    FieldKind::Int | FieldKind::Tri => {
-                        ConfigValue::Number(text.parse().unwrap_or(0))
-                    }
-                    _ => ConfigValue::Text(text.to_string()),
-                };
-                config.insert(desc.key.to_string(), value);
-            }
+        } else {
+            let Some(text) = root.child_text(desc.key) else {
+                continue;
+            };
+            let text = text.trim();
+            let value = match desc.kind {
+                FieldKind::Bool => ConfigValue::Flag(matches!(text, "true" | "1" | "True")),
+                FieldKind::Int | FieldKind::Tri => ConfigValue::Number(text.parse().unwrap_or(0)),
+                _ => ConfigValue::Text(text.to_string()),
+            };
+            config.insert(desc.key.to_string(), value);
         }
     }
 
@@ -594,6 +589,33 @@ mod tests {
         assert_eq!(as_text(games[0].get("GameName")), "Portal 2");
         assert_eq!(as_number(games[0].get("AppId")), 620);
         assert_eq!(as_dlcs(games[0].get("DlcList")).len(), 1);
+    }
+
+    #[test]
+    fn round_trips_the_list_settings() {
+        let mut config = default_global_config();
+        config.insert(
+            "MasterServerAddress".into(),
+            ConfigValue::List(vec!["1.2.3.4:27010".into()]),
+        );
+        config.insert(
+            "BroadcastAddress".into(),
+            ConfigValue::List(vec!["255.255.255.255".into()]),
+        );
+
+        let xml = serialise_config(&config);
+        assert!(xml.contains("  <MasterServerAddress>"));
+        assert!(xml.contains("    <string>1.2.3.4:27010</string>"));
+
+        let parsed = parse_config(&xml);
+        assert_eq!(
+            as_list(parsed.get("MasterServerAddress")),
+            vec!["1.2.3.4:27010"]
+        );
+        assert_eq!(
+            as_list(parsed.get("BroadcastAddress")),
+            vec!["255.255.255.255"]
+        );
     }
 
     #[test]

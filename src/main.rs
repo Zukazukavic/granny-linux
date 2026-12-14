@@ -83,32 +83,6 @@ fn ui_desc(desc: &FieldDesc) -> UiFieldDesc {
 }
 
 /// The additional global settings that are lists.
-fn extra_global_fields() -> Vec<UiFieldDesc> {
-    vec![
-        UiFieldDesc::new(
-            "MasterServerAddress",
-            "Master server",
-            KIND_LIST,
-            &[],
-            "The addresses of the master servers, separated by a comma",
-        ),
-        UiFieldDesc::new(
-            "BroadcastAddress",
-            "Broadcast address",
-            KIND_LIST,
-            &[],
-            "The addresses the broadcasts are sent to, separated by a comma",
-        ),
-        UiFieldDesc::new(
-            "BanList",
-            "Ban list",
-            KIND_LIST,
-            &[],
-            "The identifiers of the banned players, separated by a comma",
-        ),
-    ]
-}
-
 /// The additional settings of a game.
 fn extra_game_fields() -> Vec<UiFieldDesc> {
     vec![
@@ -236,9 +210,7 @@ fn build_fields(descs: &[UiFieldDesc], values: &BTreeMap<String, String>) -> Vec
 
 /// The descriptions of the global settings.
 fn global_descs() -> Vec<UiFieldDesc> {
-    let mut descs: Vec<UiFieldDesc> = GLOBAL_FIELDS.iter().map(ui_desc).collect();
-    descs.extend(extra_global_fields());
-    descs
+    GLOBAL_FIELDS.iter().map(ui_desc).collect()
 }
 
 /// The descriptions of the settings of a game.

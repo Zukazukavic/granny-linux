@@ -23,6 +23,8 @@ pub enum FieldKind {
     Tri,
     /// A drop down with a fixed list of options.
     Choice,
+    /// A list of strings that is edited as a comma separated text.
+    List,
 }
 
 impl FieldKind {
@@ -34,6 +36,7 @@ impl FieldKind {
             FieldKind::Text => 2,
             FieldKind::Tri => 3,
             FieldKind::Choice => 4,
+            FieldKind::List => 5,
         }
     }
 }
@@ -363,6 +366,27 @@ pub const GAME_FIELDS: &[FieldDesc] = &[
 
 /// The global settings (the properties of `CConfig`).
 pub const GLOBAL_FIELDS: &[FieldDesc] = &[
+    field(
+        "MasterServerAddress",
+        "Master server",
+        FieldKind::List,
+        &[],
+        "The addresses of the master servers, separated by a comma",
+    ),
+    field(
+        "BroadcastAddress",
+        "Broadcast address",
+        FieldKind::List,
+        &[],
+        "The addresses the broadcasts are sent to, separated by a comma",
+    ),
+    field(
+        "BanList",
+        "Ban list",
+        FieldKind::List,
+        &[],
+        "The identifiers of the banned players, separated by a comma",
+    ),
     field(
         "SortBy",
         "Sort by",
