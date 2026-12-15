@@ -887,6 +887,17 @@ fn main() -> Result<(), slint::PlatformError> {
         refresh_all(&window, &mut guard);
     }
 
+    // `--self-test` builds the interface and exits again.  It is used by the
+    // continuous integration to make sure that the whole interface can be
+    // created – without a display the window is not shown.
+    if std::env::args().any(|arg| arg == "--self-test") {
+        println!(
+            "The interface was created with {} games.",
+            state.borrow().store.games().len()
+        );
+        return Ok(());
+    }
+
     window.run()
 }
 
