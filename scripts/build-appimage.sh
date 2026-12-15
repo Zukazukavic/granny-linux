@@ -138,27 +138,64 @@ cat > "$APP_DIR/AppRun" <<APPRUN
 # The entry point of the AppImage.
 HERE="\$(dirname "\$(readlink -f "\${0}")")"
 export APPDIR="\$HERE"
-export GDK_BACKEND=x11
+# The bundled libraries are found through the library path – the libraries
+# that are loaded at runtime with `dlopen` are not covered by the rpath of
+# the binary.
+export LD_LIBRARY_PATH="\$HERE/usr/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}"
 exec "\$HERE/usr/bin/$APP_NAME" "\$@"
 APPRUN
 chmod +x "$APP_DIR/AppRun"
 
 # Bundle the shared libraries of the launcher so that the image runs on a
-# minimal system.  A missing library is not fatal – the host may provide it.
-if command -v ldd >/dev/null 2>&1; then
-  log "Collecting the shared libraries"
-  while IFS= read -r lib; do
-    [[ -f "$lib" ]] || continue
-    target="$APP_DIR/usr/lib/$(basename "$lib")"
-    [[ -e "$target" ]] && continue
-    cp -L "$lib" "$target" 2>/dev/null || true
-  done < <(ldd "$APP_DIR/usr/bin/$APP_NAME" 2>/dev/null | awk '{print $3}' | grep '^/' | sort -u)
+# minimal system.
+log "Collecting the shared libraries"
 
-  if command -v patchelf >/dev/null 2>&1; then
-    patchelf --set-rpath '$ORIGIN/../lib' "$APP_DIR/usr/bin/$APP_NAME" || true
-  else
-    warn "patchelf is not installed – the shared libraries are not relinked"
+copy_lib() {
+  local lib="$1" name
+  [[ -f "$lib" ]] || return 0
+  name="$(basename "$lib")"
+  [[ -e "$APP_DIR/usr/lib/$name" ]] && return 0
+  cp -L "$lib" "$APP_DIR/usr/lib/$name" 2>/dev/null || true
+}
+
+if command -v ldd >/dev/null 2>&1; then
+  while IFS= read -r lib; do
+    # The C library and the graphics drivers of the host are never bundled:
+    # a copy of glibc next to the binary breaks the loader of every other
+    # distribution, and a bundled libGL does not match the drivers of the
+    # host.
+    case "$(basename "$lib")" in
+      libc.so.*|libm.so.*|libdl.so.*|libpthread.so.*|librt.so.*|libutil.so.*|\
+      libresolv.so.*|libcrypt.so.*|libanl.so.*|libnsl.so.*|ld-linux*|\
+      libgcc_s.so.*|libGL.so.*|libGLX.so.*|libGLdispatch.so.*|libEGL.so.*|\
+      libOpenGL.so.*|libvulkan.so.*)
+        continue
+        ;;
+    esac
+    copy_lib "$lib"
+  done < <(ldd "$APP_DIR/usr/bin/$APP_NAME" 2>/dev/null | awk '{print $3}' | grep '^/' | sort -u)
+fi
+
+# The windowing system of the interface loads these libraries at runtime with
+# `dlopen` – they never show up in the output of `ldd` and would be missing
+# on a system that does not have them installed.  Without them the launcher
+# panics before the first window is opened.
+for name in \
+  libxkbcommon.so.0 libxkbcommon-x11.so.0 \
+  libwayland-client.so.0 libwayland-cursor.so.0 libwayland-egl.so.1 \
+  libudev.so.1 libdbus-1.so.3
+do
+  found="$(ldconfig -p 2>/dev/null | awk -v n="$name" '$1 == n { print $NF; exit }')"
+  if [[ -z "$found" ]]; then
+    found="$(find /usr/lib /lib -name "$name" -type f 2>/dev/null | head -n 1)"
   fi
+  [[ -n "$found" ]] && copy_lib "$found"
+done
+
+if command -v patchelf >/dev/null 2>&1; then
+  patchelf --set-rpath '$ORIGIN/../lib' "$APP_DIR/usr/bin/$APP_NAME" || true
+else
+  warn "patchelf is not installed – the shared libraries are not relinked"
 fi
 
 APPIMAGETOOL="${APPIMAGETOOL:-$ROOT_DIR/build/appimagetool}"

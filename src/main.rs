@@ -524,7 +524,21 @@ fn main() -> Result<(), slint::PlatformError> {
         guard.game_draft = load_game_draft(&default_game_entry());
     }
 
-    let window = MainWindow::new()?;
+    let window = match MainWindow::new() {
+        Ok(window) => window,
+        Err(error) => {
+            // Without a window there is nothing the user can do – therefore
+            // the reason is written to the terminal and to the log.
+            let message = format!("The interface could not be opened: {error}");
+            eprintln!("{message}");
+            state.borrow_mut().store.log(&message);
+            state.borrow_mut().store.log(
+                "Check that a graphical session is running and that the libraries of the \
+                 windowing system (libxkbcommon-x11, libwayland-client) are installed.",
+            );
+            return Err(error);
+        }
+    };
     {
         let weak = window.as_weak();
 

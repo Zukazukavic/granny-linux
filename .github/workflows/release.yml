@@ -35,7 +35,8 @@ jobs:
             libxcb1-dev \
             patchelf \
             file \
-            desktop-file-utils
+            desktop-file-utils \
+            xvfb
 
       - name: Set up the Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -101,6 +102,7 @@ jobs:
           check "a desktop entry is inside the image" "test -n \"\$(find squashfs-root -name '*.desktop' -print -quit)\""
           check "the icon is inside the image"        "test -n \"\$(find squashfs-root -name 'smartsteamemu-linux.png' -print -quit)\""
           check "the icon is installed for the hicolor theme" "test -n \"\$(find squashfs-root -path '*hicolor*' -name 'smartsteamemu-linux.png' -print -quit)\""
+          check "the xkbcommon library is bundled"    "test -n \"\$(find squashfs-root -name 'libxkbcommon-x11.so*' -print -quit)\""
 
           {
             echo "### AppImage verification"
@@ -118,13 +120,27 @@ jobs:
             exit 1
           fi
 
+      # The image is not only checked for its files – it is really started.
+      # The libraries that the windowing system loads at runtime are not
+      # visible in the output of `ldd`, therefore only a real start proves
+      # that the image works.
+      - name: Start the AppImage
+        if: always()
+        env:
+          SLINT_BACKEND: winit-software
+        run: |
+          set -o pipefail
+          rm -rf squashfs-root
+          "${{ steps.artifact.outputs.path }}" --appimage-extract > /dev/null
+          xvfb-run -a ./squashfs-root/AppRun --self-test 2>&1 | tee start.log
+
       # The logs of the runner cannot be downloaded from everywhere, therefore
       # the interesting lines are published as annotations of the check run.
       - name: Report the diagnostics
         if: failure()
         run: |
           set +e
-          for log in build.log; do
+          for log in build.log start.log; do
             [[ -f "$log" ]] || continue
             plain="$(sed -r 's/\x1b\[[0-9;]*m//g' "$log")"
             for kind in error warning; do
