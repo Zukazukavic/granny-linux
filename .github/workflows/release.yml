@@ -180,6 +180,7 @@ jobs:
         if: failure()
         run: |
           set +e
+          reported=0
           for log in build.log start.log start-clean.log; do
             [[ -f "$log" ]] || continue
             plain="$(sed -r 's/\x1b\[[0-9;]*m//g' "$log")"
@@ -201,8 +202,30 @@ jobs:
                 fi
               done <<< "$block"
               printf '::error title=%s (%s)::%s\n' "$log" "$kind" "$message"
+              reported=1
             done
           done
+
+          # If nothing was found, the last lines of the logs are published – a
+          # failure without a message is the hardest one to debug.
+          if [ "$reported" -eq 0 ]; then
+            for log in build.log start.log start-clean.log; do
+              [[ -f "$log" ]] || continue
+              tail="$(tail -n 20 "$log" | sed -r 's/\x1b\[[0-9;]*m//g')"
+              [[ -n "${tail//[[:space:]]/}" ]] || continue
+              message=""
+              while IFS= read -r line; do
+                clean="${line//'%'/'%25'}"
+                clean="${clean//$'\r'/}"
+                if [[ -z "$message" ]]; then
+                  message="$clean"
+                else
+                  message="$message%0A$clean"
+                fi
+              done <<< "$tail"
+              printf '::error title=%s (output)::%s\n' "$log" "$message"
+            done
+          fi
 
       - name: Report the result on the pull request
         if: always()
