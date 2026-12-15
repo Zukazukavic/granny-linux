@@ -129,6 +129,9 @@ jobs:
       # The libraries that the windowing system loads at runtime are not
       # visible in the output of `ldd`, therefore only a real start proves
       # that the image works.
+      #
+      # The libraries of the host are hidden for the second start: the image
+      # has to work on a system that does not have them installed.
       - name: Start the AppImage
         if: always()
         env:
@@ -139,13 +142,45 @@ jobs:
           "${{ steps.artifact.outputs.path }}" --appimage-extract > /dev/null
           xvfb-run -a ./squashfs-root/AppRun --self-test 2>&1 | tee start.log
 
+      - name: Start the AppImage without the libraries of the host
+        if: always()
+        env:
+          SLINT_BACKEND: winit-software
+        run: |
+          set -o pipefail
+          rm -rf squashfs-root
+          "${{ steps.artifact.outputs.path }}" --appimage-extract > /dev/null
+          # Only the libraries of the windowing system are hidden – they are
+          # the ones that the image has to bring along.  The C library stays
+          # where it is, it must never be bundled.
+          HIDDEN=""
+          for name in libxkbcommon.so.0 libxkbcommon-x11.so.0 \
+                      libwayland-client.so.0 libwayland-cursor.so.0 \
+                      libwayland-egl.so.1; do
+            for dir in /usr/lib/x86_64-linux-gnu /lib/x86_64-linux-gnu; do
+              if [[ -e "$dir/$name" ]]; then
+                mv "$dir/$name" "$dir/$name.hidden"
+                HIDDEN="$HIDDEN $dir/$name"
+              fi
+            done
+          done
+          restore() {
+            for file in $HIDDEN; do
+              [[ -e "$file.hidden" ]] && mv "$file.hidden" "$file"
+            done
+          }
+          trap restore EXIT
+          xvfb-run -a ./squashfs-root/AppRun --self-test 2>&1 | tee start-clean.log
+          restore
+          trap - EXIT
+
       # The logs of the runner cannot be downloaded from everywhere, therefore
       # the interesting lines are published as annotations of the check run.
       - name: Report the diagnostics
         if: failure()
         run: |
           set +e
-          for log in build.log start.log; do
+          for log in build.log start.log start-clean.log; do
             [[ -f "$log" ]] || continue
             plain="$(sed -r 's/\x1b\[[0-9;]*m//g' "$log")"
             for kind in error warning; do
