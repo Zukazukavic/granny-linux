@@ -38,6 +38,20 @@ chmod +x SmartSteamEmu-Linux-x86_64.AppImage
 The AppImage is self contained: it contains the launcher **and** the
 SmartSteamEmu binaries. It only needs Proton or Wine on the host.
 
+### If the window does not open
+
+Start the application from a console – the reason is written to the terminal:
+
+```bash
+./SmartSteamEmu-Linux-x86_64.AppImage
+```
+
+| Message | What to do |
+|---|---|
+| `Cannot mount AppImage` | The system has no FUSE. Start it with `--appimage-extract-and-run` (see above) or install `fuse`/`fuse3`. |
+| `Library libxkbcommon-x11.so could not be loaded` | The system is missing the libraries of the windowing system. Install `libxkbcommon-x11-0`, `libx11-6`, `libxcursor1` and `libxi6`. The AppImage brings them along, but a system library with the same name is preferred. |
+| `The interface could not be opened` | No graphical session is available. The application needs `DISPLAY` (X11) or `WAYLAND_DISPLAY` (Wayland). |
+
 ```
 squashfs-root/
 ├── AppRun
