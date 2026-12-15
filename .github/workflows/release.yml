@@ -166,11 +166,25 @@ jobs:
           done
           restore() {
             for file in $HIDDEN; do
-              [[ -e "$file.hidden" ]] && mv "$file.hidden" "$file"
+              if [[ -e "$file.hidden" ]]; then
+                mv "$file.hidden" "$file"
+              fi
             done
+            HIDDEN=""
           }
           trap restore EXIT
-          xvfb-run -a ./squashfs-root/AppRun --self-test 2>&1 | tee start-clean.log
+          {
+            echo "The bundled libraries:"
+            ls squashfs-root/usr/lib | head -30
+            echo
+            echo "The libraries that are hidden on the host:"
+            for file in $HIDDEN; do echo "  $file"; done
+            echo
+            echo "The start of the application:"
+          } > start-clean.log 2>&1
+          xvfb-run -a ./squashfs-root/AppRun --self-test >> start-clean.log 2>&1
+          echo "The exit code of the application: $?" >> start-clean.log
+          cat start-clean.log
           restore
           trap - EXIT
 
