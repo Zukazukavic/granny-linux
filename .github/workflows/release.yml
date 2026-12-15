@@ -144,12 +144,19 @@ jobs:
 
       - name: Start the AppImage without the libraries of the host
         if: always()
+        shell: bash
         env:
           SLINT_BACKEND: winit-software
         run: |
-          set -o pipefail
+          # Everything is written to the log from the very beginning, so that
+          # a failure is always readable.
+          exec > >(tee start-clean.log) 2>&1
+          echo "The AppImage is extracted."
           rm -rf squashfs-root
           "${{ steps.artifact.outputs.path }}" --appimage-extract > /dev/null
+          echo "The bundled libraries:"
+          ls squashfs-root/usr/lib
+          echo
           # Only the libraries of the windowing system are hidden – they are
           # the ones that the image has to bring along.  The C library stays
           # where it is, it must never be bundled.
@@ -173,20 +180,18 @@ jobs:
             HIDDEN=""
           }
           trap restore EXIT
-          {
-            echo "The bundled libraries:"
-            ls squashfs-root/usr/lib | head -30
-            echo
-            echo "The libraries that are hidden on the host:"
-            for file in $HIDDEN; do echo "  $file"; done
-            echo
-            echo "The start of the application:"
-          } > start-clean.log 2>&1
-          xvfb-run -a ./squashfs-root/AppRun --self-test >> start-clean.log 2>&1
-          echo "The exit code of the application: $?" >> start-clean.log
-          cat start-clean.log
+          echo "The libraries that are hidden on the host:"
+          for file in $HIDDEN; do echo "  $file"; done
+          echo
+          echo "The start of the application:"
+          set +e
+          xvfb-run -a ./squashfs-root/AppRun --self-test
+          code=$?
+          set -e
+          echo "The exit code of the application: $code"
           restore
           trap - EXIT
+          exit "$code"
 
       # The logs of the runner cannot be downloaded from everywhere, therefore
       # the interesting lines are published as annotations of the check run.
