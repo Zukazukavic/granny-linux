@@ -163,6 +163,12 @@ jobs:
           echo "The bundled libraries:"
           ls squashfs-root/usr/lib
           echo
+          # The display server is started first – it must not be affected by
+          # the hidden libraries.
+          Xvfb :99 -screen 0 1024x768x24 > /dev/null 2>&1 &
+          XVFB_PID=$!
+          sleep 2
+          export DISPLAY=:99
           # The libraries that the image has to bring along are hidden on the
           # host – the application must find them in the bundle.  The C
           # library stays where it is, it must never be bundled.
@@ -185,17 +191,21 @@ jobs:
             done
             HIDDEN=""
           }
-          trap restore EXIT
+          cleanup() {
+            restore
+            kill "$XVFB_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
           echo "The libraries that are hidden on the host:"
           for file in $HIDDEN; do echo "  $file"; done
           echo
           echo "The start of the application:"
           set +e
-          xvfb-run -a ./squashfs-root/AppRun --self-test
+          ./squashfs-root/AppRun --self-test
           code=$?
           set -e
           echo "The exit code of the application: $code"
-          restore
+          cleanup
           trap - EXIT
           exit "$code"
 
