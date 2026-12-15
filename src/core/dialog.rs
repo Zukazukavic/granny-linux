@@ -43,7 +43,7 @@ impl PickerKind {
 
 /// Returns `true` when the program can be found in the search path.
 fn has_program(name: &str) -> bool {
-    let Ok(path) = std::env::var_os("PATH") else {
+    let Some(path) = std::env::var_os("PATH") else {
         return false;
     };
     std::env::split_paths(&path).any(|dir| {
