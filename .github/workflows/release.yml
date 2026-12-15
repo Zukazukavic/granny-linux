@@ -25,6 +25,15 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             libfontconfig1-dev \
             libxkbcommon-dev \
+            libxkbcommon-x11-0 \
+            libwayland-client0 \
+            libwayland-egl1 \
+            libudev1 \
+            libx11-6 \
+            libx11-xcb1 \
+            libxcb1 \
+            libxcursor1 \
+            libxi6 \
             libx11-dev \
             libxrandr-dev \
             libxi-dev \
@@ -35,7 +44,8 @@ jobs:
             libxcb1-dev \
             patchelf \
             file \
-            desktop-file-utils
+            desktop-file-utils \
+            xvfb
 
       - name: Set up the Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -101,6 +111,9 @@ jobs:
           check "a desktop entry is inside the image" "test -n \"\$(find squashfs-root -name '*.desktop' -print -quit)\""
           check "the icon is inside the image"        "test -n \"\$(find squashfs-root -name 'smartsteamemu-linux.png' -print -quit)\""
           check "the icon is installed for the hicolor theme" "test -n \"\$(find squashfs-root -path '*hicolor*' -name 'smartsteamemu-linux.png' -print -quit)\""
+          check "the xkbcommon library is bundled"    "test -n \"\$(find squashfs-root -name 'libxkbcommon-x11.so*' -print -quit)\""
+          check "the X11 library is bundled"          "test -n \"\$(find squashfs-root -name 'libX11.so.6*' -print -quit)\""
+          check "the C library is not bundled"        "test -z \"\$(find squashfs-root/usr/lib -maxdepth 1 \( -name 'libc.so.*' -o -name 'ld-linux*' \) -print -quit)\""
 
           {
             echo "### AppImage verification"
@@ -118,13 +131,92 @@ jobs:
             exit 1
           fi
 
+      # The image is not only checked for its files – it is really started.
+      # The libraries that the windowing system loads at runtime are not
+      # visible in the output of `ldd`, therefore only a real start proves
+      # that the image works.
+      #
+      # The libraries of the host are hidden for the second start: the image
+      # has to work on a system that does not have them installed.
+      - name: Start the AppImage
+        if: always()
+        env:
+          SLINT_BACKEND: winit-software
+        run: |
+          set -o pipefail
+          rm -rf squashfs-root
+          "${{ steps.artifact.outputs.path }}" --appimage-extract > /dev/null
+          xvfb-run -a ./squashfs-root/AppRun --self-test 2>&1 | tee start.log
+
+      - name: Start the AppImage without the libraries of the host
+        if: always()
+        shell: bash
+        env:
+          SLINT_BACKEND: winit-software
+        run: |
+          # Everything is written to the log from the very beginning, so that
+          # a failure is always readable.
+          exec > >(tee start-clean.log) 2>&1
+          echo "The AppImage is extracted."
+          rm -rf squashfs-root
+          "${{ steps.artifact.outputs.path }}" --appimage-extract > /dev/null
+          echo "The bundled libraries:"
+          ls squashfs-root/usr/lib
+          echo
+          # The display server is started first – it must not be affected by
+          # the hidden libraries.
+          Xvfb :99 -screen 0 1024x768x24 > /dev/null 2>&1 &
+          XVFB_PID=$!
+          sleep 2
+          export DISPLAY=:99
+          # The libraries that the image has to bring along are hidden on the
+          # host – the application must find them in the bundle.  The C
+          # library stays where it is, it must never be bundled.
+          HIDDEN=""
+          for name in libxkbcommon.so.0 libxkbcommon-x11.so.0 \
+                      libX11.so.6 libX11-xcb.so.1 libXcursor.so.1 libXi.so.6 \
+                      libwayland-client.so.0 libwayland-egl.so.1; do
+            for dir in /usr/lib/x86_64-linux-gnu /lib/x86_64-linux-gnu; do
+              if [[ -e "$dir/$name" ]]; then
+                sudo mv "$dir/$name" "$dir/$name.hidden"
+                HIDDEN="$HIDDEN $dir/$name"
+              fi
+            done
+          done
+          restore() {
+            for file in $HIDDEN; do
+              if [[ -e "$file.hidden" ]]; then
+                sudo mv "$file.hidden" "$file"
+              fi
+            done
+            HIDDEN=""
+          }
+          cleanup() {
+            restore
+            kill "$XVFB_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          echo "The libraries that are hidden on the host:"
+          for file in $HIDDEN; do echo "  $file"; done
+          echo
+          echo "The start of the application:"
+          set +e
+          ./squashfs-root/AppRun --self-test
+          code=$?
+          set -e
+          echo "The exit code of the application: $code"
+          cleanup
+          trap - EXIT
+          exit "$code"
+
       # The logs of the runner cannot be downloaded from everywhere, therefore
       # the interesting lines are published as annotations of the check run.
       - name: Report the diagnostics
         if: failure()
         run: |
           set +e
-          for log in build.log; do
+          reported=0
+          for log in build.log start.log start-clean.log; do
             [[ -f "$log" ]] || continue
             plain="$(sed -r 's/\x1b\[[0-9;]*m//g' "$log")"
             for kind in error warning; do
@@ -145,8 +237,30 @@ jobs:
                 fi
               done <<< "$block"
               printf '::error title=%s (%s)::%s\n' "$log" "$kind" "$message"
+              reported=1
             done
           done
+
+          # If nothing was found, the last lines of the logs are published – a
+          # failure without a message is the hardest one to debug.
+          if [ "$reported" -eq 0 ]; then
+            for log in build.log start.log start-clean.log; do
+              [[ -f "$log" ]] || continue
+              tail="$(tail -n 20 "$log" | sed -r 's/\x1b\[[0-9;]*m//g')"
+              [[ -n "${tail//[[:space:]]/}" ]] || continue
+              message=""
+              while IFS= read -r line; do
+                clean="${line//'%'/'%25'}"
+                clean="${clean//$'\r'/}"
+                if [[ -z "$message" ]]; then
+                  message="$clean"
+                else
+                  message="$message%0A$clean"
+                fi
+              done <<< "$tail"
+              printf '::error title=%s (output)::%s\n' "$log" "$message"
+            done
+          fi
 
       - name: Report the result on the pull request
         if: always()
