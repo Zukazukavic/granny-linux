@@ -64,6 +64,7 @@ git clone https://github.com/Zukazukavik/sse-linux.git
 cd sse-linux
 cargo build --release      # the binary is in target/release/
 cargo test                 # the unit tests
+cargo run -- --self-test   # creates the interface and exits again
 ```
 
 The build needs a Rust toolchain (1.82 or newer) and the usual development
@@ -112,6 +113,23 @@ SSE_REPO=owner/repo SSE_REF=main            # a different GitHub mirror
 
 Releases are built by `.github/workflows/release.yml`: push a `v*` tag and the
 AppImage is attached to the GitHub release automatically.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every push and pull request:
+
+| Step | What it does |
+|---|---|
+| Format the sources | `cargo fmt` – the formatting is committed to the branch automatically. |
+| Check the formatting | `cargo fmt --check` – the sources must be formatted. |
+| Build | `cargo build --release` – the launcher must compile. |
+| Unit tests | `cargo test --all-targets` – the tests of the core must pass. |
+| Smoke test | `--self-test` creates the real interface under `xvfb` and exits. |
+| Lint | `cargo clippy --all-targets --all-features -- -D warnings` – no warnings are allowed. |
+
+The failures are published as annotations of the check run, so the compiler
+errors, the warnings and the panics of the application are readable without
+access to the logs of the runner.
 
 ## How a game is started
 
