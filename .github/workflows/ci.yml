@@ -106,6 +106,10 @@ jobs:
       # creates it for real, so that a broken interface is noticed.
       - name: Smoke test
         shell: bash
+        env:
+          # The runner has no graphics card – the software renderer of the
+          # windowing system is used instead.
+          SLINT_BACKEND: winit-software
         run: |
           set -o pipefail
           xvfb-run -a ./target/release/smartsteamemu-linux --self-test 2>&1 | tee smoke.log
@@ -122,25 +126,31 @@ jobs:
         if: failure()
         run: |
           set +e
+          reported=0
           for log in fmt.log build.log test.log clippy.log smoke.log; do
             [[ -f "$log" ]] || continue
             # The compiler colourises its output – the escape sequences would
             # break the search for the error lines.
             plain="$(sed -r 's/\x1b\[[0-9;]*m//g' "$log")"
-            for kind in error warning diff test; do
+            for kind in error warning diff test panic; do
               case "$kind" in
                 error)   pattern='^error(\[|:)' ;;
                 warning) pattern='^warning(\[|:)' ;;
                 diff)    pattern='^Diff in ' ;;
                 test)    pattern='FAILED|panicked at|assertion failed|test result:' ;;
+                panic)   pattern='panicked at|thread .* panicked|stack backtrace' ;;
               esac
               # Every log reports the errors and the warnings, only the log of
-              # the formatter reports the diffs and only the log of the tests
-              # reports the results of the tests.
+              # the formatter reports the diffs, only the log of the tests
+              # reports the results of the tests and only the log of the
+              # smoke test reports the panics of the application.
               if [[ "$kind" == diff && "$log" != fmt.log ]]; then
                 continue
               fi
               if [[ "$kind" == test && "$log" != test.log ]]; then
+                continue
+              fi
+              if [[ "$kind" == panic && "$log" != smoke.log ]]; then
                 continue
               fi
               block="$(printf '%s\n' "$plain" | grep -aE -A 6 "$pattern" | head -n 44)"
@@ -156,5 +166,27 @@ jobs:
                 fi
               done <<< "$block"
               printf '::error title=%s (%s)::%s\n' "$log" "$kind" "$message"
+              reported=1
             done
           done
+
+          # If nothing was found, the last lines of the logs are published – a
+          # failure without a message is the hardest one to debug.
+          if [ "$reported" -eq 0 ]; then
+            for log in fmt.log build.log test.log clippy.log smoke.log; do
+              [[ -f "$log" ]] || continue
+              tail="$(tail -n 20 "$log" | sed -r 's/\x1b\[[0-9;]*m//g')"
+              [[ -n "${tail//[[:space:]]/}" ]] || continue
+              message=""
+              while IFS= read -r line; do
+                clean="${line//'%'/'%25'}"
+                clean="${clean//$'\r'/}"
+                if [[ -z "$message" ]]; then
+                  message="$clean"
+                else
+                  message="$message%0A$clean"
+                fi
+              done <<< "$tail"
+              printf '::error title=%s (output)::%s\n' "$log" "$message"
+            done
+          fi
