@@ -611,12 +611,7 @@ log."
     }
 
     /// Reads the output of a runtime and forwards it into the log.
-    fn read_output<R: std::io::Read + Send + 'static>(
-        &self,
-        id: u64,
-        stream: R,
-        origin: &str,
-    ) {
+    fn read_output<R: std::io::Read + Send + 'static>(&self, id: u64, stream: R, origin: &str) {
         let sender = self.events_tx.clone();
         let origin = origin.to_string();
         std::thread::spawn(move || {
@@ -744,11 +739,7 @@ log."
     fn append_to_log_file(&self, line: &str) {
         use std::io::Write;
         let path = self.paths.log_dir.join("launcher.log");
-        if let Ok(mut file) = fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(path)
-        {
+        if let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(path) {
             let _ = writeln!(file, "{line}");
         }
     }

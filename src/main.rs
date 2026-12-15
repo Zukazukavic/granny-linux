@@ -133,7 +133,10 @@ struct FolderResult {
 /// The settings a folder can be chosen for.
 const FOLDER_SETTINGS: &[(&str, &str)] = &[
     ("sseFolder", "Choose the SmartSteamEmu folder"),
-    ("compatDataPath", "Choose the Proton compatibility data folder"),
+    (
+        "compatDataPath",
+        "Choose the Proton compatibility data folder",
+    ),
     ("configPath", "Choose the folder of config.xml"),
 ];
 
@@ -561,7 +564,11 @@ fn folder_start_point(state: &UiState, key: &str) -> PathBuf {
     let settings = state.store.settings();
     let preferred = match key {
         "sseFolder" => settings.sse_folder.as_ref().map(PathBuf::from),
-        "compatDataPath" => settings.runtime.compat_data_path.as_ref().map(PathBuf::from),
+        "compatDataPath" => settings
+            .runtime
+            .compat_data_path
+            .as_ref()
+            .map(PathBuf::from),
         "configPath" => settings.config_path.as_ref().map(PathBuf::from),
         _ => None,
     };
@@ -814,7 +821,9 @@ fn main() -> Result<(), slint::PlatformError> {
                 if result.ok {
                     guard.store.log("The game was started.");
                 } else {
-                    guard.store.log(format!("The game was not started: {}", result.message));
+                    guard
+                        .store
+                        .log(format!("The game was not started: {}", result.message));
                 }
                 refresh_log(&window, &mut guard);
             }
@@ -840,9 +849,13 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
                 let result = guard.store.launch(&game, "", true);
                 if result.ok {
-                    guard.store.log("The game was started without the emulator.");
+                    guard
+                        .store
+                        .log("The game was started without the emulator.");
                 } else {
-                    guard.store.log(format!("The game was not started: {}", result.message));
+                    guard
+                        .store
+                        .log(format!("The game was not started: {}", result.message));
                 }
                 refresh_log(&window, &mut guard);
             }
@@ -900,7 +913,9 @@ fn main() -> Result<(), slint::PlatformError> {
                     Ok(path) => guard
                         .store
                         .log(format!("The log was written to {}.", path.display())),
-                    Err(error) => guard.store.log(format!("The log could not be saved: {error}")),
+                    Err(error) => guard
+                        .store
+                        .log(format!("The log could not be saved: {error}")),
                 }
                 refresh_log(&window, &mut guard);
             }
@@ -1111,31 +1126,27 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         let state = state.clone();
         let weak = window.as_weak();
-        timer.start(
-            TimerMode::Repeated,
-            Duration::from_millis(300),
-            move || {
-                let Some(window) = weak.upgrade() else {
-                    return;
-                };
-                let Ok(mut guard) = state.try_borrow_mut() else {
-                    return;
-                };
-                let before = guard.store.log_lines().len();
-                guard.store.poll();
-                if guard.store.log_lines().len() != before {
-                    refresh_log(&window, &mut guard);
-                }
-                // A folder that was chosen is written into the settings – the
-                // fields of the interface are only updated then, so that the
-                // text the user types is not overwritten.
-                if collect_folder_results(&mut guard) {
-                    refresh_runtime_settings(&window, &mut guard);
-                    refresh_payload(&window, &mut guard);
-                    refresh_log(&window, &mut guard);
-                }
-            },
-        );
+        timer.start(TimerMode::Repeated, Duration::from_millis(300), move || {
+            let Some(window) = weak.upgrade() else {
+                return;
+            };
+            let Ok(mut guard) = state.try_borrow_mut() else {
+                return;
+            };
+            let before = guard.store.log_lines().len();
+            guard.store.poll();
+            if guard.store.log_lines().len() != before {
+                refresh_log(&window, &mut guard);
+            }
+            // A folder that was chosen is written into the settings – the
+            // fields of the interface are only updated then, so that the
+            // text the user types is not overwritten.
+            if collect_folder_results(&mut guard) {
+                refresh_runtime_settings(&window, &mut guard);
+                refresh_payload(&window, &mut guard);
+                refresh_log(&window, &mut guard);
+            }
+        });
     }
 
     // `--self-test` builds the interface and exits again.  It is used by the

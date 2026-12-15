@@ -281,7 +281,10 @@ mod tests {
     #[test]
     fn reads_the_answer_of_the_portal() {
         let temp = std::env::temp_dir();
-        let answer = format!("{{\"results\": {{\"uris\": [\"file://{}\"]}}}}", temp.display());
+        let answer = format!(
+            "{{\"results\": {{\"uris\": [\"file://{}\"]}}}}",
+            temp.display()
+        );
         assert_eq!(parse_portal_answer(&answer), Some(temp));
         assert_eq!(parse_portal_answer("{}"), None);
     }

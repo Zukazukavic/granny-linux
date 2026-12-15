@@ -509,7 +509,8 @@ mod tests {
     }
 
     #[test]
-    fn the_extra_command_line_has_no_separator() {        let mut game = default_game_entry();
+    fn the_extra_command_line_has_no_separator() {
+        let mut game = default_game_entry();
         game.insert("CommandLine".into(), ConfigValue::Text("-windowed".into()));
 
         let config = default_global_config();
