@@ -20,7 +20,9 @@ exposes every option of the original launcher and keeps the configuration in a
 | **Runs the real `.exe` through Proton** | The loader, the emulator DLLs and the overlay plugin are the original Windows binaries. Proton is used with `runinprefix`, plain Wine works as well. |
 | **Native application** | Rust and [Slint](https://slint.dev) – no Electron, no Node.js, no runtime that is downloaded on the first start. The interface follows the Material Design 3 guidelines. |
 | **Every option is there** | Global settings and per game settings mirror the original launcher 1:1 — including the *Use global setting* tri‑states, DLC manager, direct patches and the raw `[SmartSteamEmu]` extras. |
-| **Steam aware** | Detects the Steam libraries, imports the installed games with their AppIDs, icons and executables, and verifies that `steam_api.dll` is still the original Valve signed file. |
+| **Steam aware** | Detects the Steam libraries, imports the installed games with their AppIDs, icons and executables – also the ones that live in a subfolder – and verifies that `steam_api.dll` is still the original Valve signed file. |
+| **Tells you what happens** | The output of Proton and Wine is read in the background and shown in the log of the interface, together with the exit code of the loader. A game that does not start says why. |
+| **Native folder picker** | The paths of the runtime are chosen with the folder dialog of the desktop (`zenity`, `yad`, `kdialog` or the XDG desktop portal). |
 | **One AppImage** | `scripts/build-appimage.sh` builds a self contained AppImage – application **and** emulator payload included. |
 
 ## Installing the AppImage
@@ -37,6 +39,20 @@ chmod +x SmartSteamEmu-Linux-x86_64.AppImage
 
 The AppImage is self contained: it contains the launcher **and** the
 SmartSteamEmu binaries. It only needs Proton or Wine on the host.
+
+### If the window does not open
+
+Start the application from a console – the reason is written to the terminal:
+
+```bash
+./SmartSteamEmu-Linux-x86_64.AppImage
+```
+
+| Message | What to do |
+|---|---|
+| `Cannot mount AppImage` | The system has no FUSE. Start it with `--appimage-extract-and-run` (see above) or install `fuse`/`fuse3`. |
+| `Library libxkbcommon-x11.so could not be loaded` | The system is missing the libraries of the windowing system. Install `libxkbcommon-x11-0`, `libx11-6`, `libxcursor1` and `libxi6`. The AppImage brings them along, but a system library with the same name is preferred. |
+| `The interface could not be opened` | No graphical session is available. The application needs `DISPLAY` (X11) or `WAYLAND_DISPLAY` (Wayland). |
 
 ```
 squashfs-root/
@@ -135,13 +151,22 @@ access to the logs of the runner.
 
 1. The launcher writes `launcher.ini` next to the emulator DLLs
    (`~/.local/share/sse-linux/SmartSteamEmu/launcher.ini`).
-2. `SmartSteamLoader.exe` (or `SmartSteamLoader_x64.exe`) is started with that
+2. The drives of the Proton prefix are prepared – `runinprefix` starts the
+   executable inside the prefix without preparing it, therefore the `C:` and
+   the `Z:` drive are created by the launcher.
+3. `SmartSteamLoader.exe` (or `SmartSteamLoader_x64.exe`) is started with that
    file as argument – through `proton runinprefix` or `wine`.
-3. The loader injects `SmartSteamEmu.dll` into the game, so the game talks to
+4. The loader injects `SmartSteamEmu.dll` into the game, so the game talks to
    the emulator instead of the Steam client.
 
 Paths are translated on the fly: Linux paths become `Z:\…` (or `C:\…` when the
 game lives inside a Proton prefix) exactly like Wine sees them.
+
+The output of the runtime is not written to the terminal of the launcher – it
+is read by a thread and shown in the log of the interface, together with the
+exit code of the loader. The log is written to
+`~/.local/share/sse-linux/logs/launcher.log` and can be saved from the *Log*
+page of the interface.
 
 ## Requirements
 
@@ -158,6 +183,7 @@ game lives inside a Proton prefix) exactly like Wine sees them.
 | `~/.config/sse-linux/config.xml` | Games and global settings – same schema as the Windows launcher, so both can share it. |
 | `~/.config/sse-linux/settings.json` | Linux specific settings (runtime, paths). |
 | `~/.local/share/sse-linux/SmartSteamEmu/` | Writable copy of the emulator, `launcher.ini` and `SmartSteamEmu.log`. |
+| `~/.local/share/sse-linux/logs/` | `launcher.log` with the output of the runtime and the messages of the launcher. |
 
 ## Project layout
 
@@ -176,6 +202,7 @@ src/
     steam.rs         the discovery of the installed Steam games
     vdf.rs           a parser for the KeyValues format
     authenticode.rs  the inspection of the signature of steam_api.dll
+    dialog.rs        the folder picker of the desktop
     store.rs         the state of the application and the launch pipeline
 ui/app.slint         the Material Design 3 interface
 scripts/             fetch-sse-payload.sh · build-appimage.sh

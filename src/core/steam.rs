@@ -24,6 +24,11 @@ pub struct SteamGame {
     pub library_path: PathBuf,
     /// The executable that starts the game.
     pub exe_path: PathBuf,
+    /// Whether an executable was found at all.
+    ///
+    /// Games that keep their executable in a folder that is not searched are
+    /// still listed, so that the path can be entered by hand.
+    pub exe_found: bool,
     /// The icon of the game, if there is one.
     pub icon_path: PathBuf,
     /// Whether the original `steam_api.dll` is present.
@@ -137,53 +142,149 @@ const IGNORED_EXECUTABLES: &[&str] = &[
     "install",
 ];
 
-/// Picks the executable that starts the game.
-fn pick_executable(folder: &Path) -> Option<PathBuf> {
-    let mut executables: Vec<String> = fs::read_dir(folder)
-        .ok()?
-        .filter_map(|entry| entry.ok())
-        .filter_map(|entry| {
-            let name = entry.file_name().to_string_lossy().to_string();
-            if name.to_lowercase().ends_with(".exe") {
-                Some(name)
-            } else {
-                None
-            }
-        })
-        .collect();
-    executables.sort();
+/// Folders that never contain the game itself.
+const IGNORED_FOLDERS: &[&str] = &[
+    "redist",
+    "_commonredist",
+    "directx",
+    "dotnet",
+    "vcredist",
+    "installers",
+    "uninstallers",
+    "prereq",
+    "support",
+    "easyanticheat",
+    "battleye",
+    "eac",
+];
 
-    let preferred: Vec<String> = executables
-        .iter()
-        .filter(|entry| {
-            let base = entry.trim_end_matches(".exe").to_lowercase();
-            !IGNORED_EXECUTABLES
-                .iter()
-                .any(|ignored| base == *ignored || base.ends_with(*ignored))
-        })
-        .cloned()
-        .collect();
+/// How deep the search for the executable of a game goes.
+const MAX_SEARCH_DEPTH: usize = 3;
 
-    let pool = if preferred.is_empty() {
-        &executables
-    } else {
-        &preferred
+/// The highest number of executables that are collected for one game.
+const MAX_EXECUTABLES: usize = 64;
+
+/// Removes the characters that are not part of a name.
+fn normalise_name(value: &str) -> String {
+    value
+        .to_lowercase()
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .collect()
+}
+
+/// Collects the executables of a folder and of its subfolders.
+///
+/// Many games keep their executable in a subfolder (`Binaries/Win64`), which
+/// is why the whole tree is searched.
+fn collect_executables(folder: &Path, depth: usize, out: &mut Vec<PathBuf>) {
+    if depth > MAX_SEARCH_DEPTH || out.len() >= MAX_EXECUTABLES {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(folder) else {
+        return;
     };
-    let first = pool.first()?;
+    let mut children: Vec<PathBuf> = entries
+        .filter_map(|entry| entry.ok().map(|e| e.path()))
+        .collect();
+    children.sort();
 
-    // Prefer an executable that shares the name of the install folder.
-    let folder_name = folder
+    for path in children {
+        let Ok(metadata) = fs::metadata(&path) else {
+            continue;
+        };
+        if metadata.is_dir() {
+            let name = path
+                .file_name()
+                .map(|name| name.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+            if IGNORED_FOLDERS.contains(&name.as_str()) {
+                continue;
+            }
+            collect_executables(&path, depth + 1, out);
+        } else if metadata.is_file() {
+            let name = path
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string())
+                .unwrap_or_default();
+            if name.to_lowercase().ends_with(".exe") {
+                out.push(path);
+            }
+        }
+    }
+}
+
+/// Returns `true` when the executable is one of the helper programs.
+fn is_ignored_executable(path: &Path) -> bool {
+    let name = path
         .file_name()
         .map(|name| name.to_string_lossy().to_lowercase())
         .unwrap_or_default();
-    if let Some(exact) = pool
+    let base = name.trim_end_matches(".exe");
+    IGNORED_EXECUTABLES
         .iter()
-        .find(|entry| entry.trim_end_matches(".exe").to_lowercase() == folder_name)
-    {
-        return Some(folder.join(exact));
+        .any(|ignored| base == *ignored || base.ends_with(ignored))
+}
+
+/// Picks the executable that starts the game.
+///
+/// The executable whose name is the name of the game is preferred, then the
+/// one in the root of the installation folder, then the first one that was
+/// found.
+fn pick_executable(folder: &Path, game_name: &str) -> Option<PathBuf> {
+    let mut executables = Vec::new();
+    collect_executables(folder, 0, &mut executables);
+    if executables.is_empty() {
+        return None;
     }
 
-    Some(folder.join(first))
+    let preferred: Vec<&PathBuf> = executables
+        .iter()
+        .filter(|path| !is_ignored_executable(path))
+        .collect();
+    let pool: Vec<&PathBuf> = if preferred.is_empty() {
+        executables.iter().collect()
+    } else {
+        preferred
+    };
+
+    let wanted = normalise_name(game_name);
+    let folder_name = folder
+        .file_name()
+        .map(|name| normalise_name(&name.to_string_lossy()))
+        .unwrap_or_default();
+
+    // The executable that is named like the game is the best candidate.
+    if !wanted.is_empty() {
+        if let Some(found) = pool.iter().find(|path| {
+            let stem = path
+                .file_stem()
+                .map(|stem| normalise_name(&stem.to_string_lossy()))
+                .unwrap_or_default();
+            stem == wanted
+        }) {
+            return Some(found.to_path_buf());
+        }
+    }
+
+    // Then the executable of the root of the installation folder.
+    if let Some(found) = pool.iter().find(|path| {
+        path.parent() == Some(folder)
+            && path
+                .file_stem()
+                .map(|stem| normalise_name(&stem.to_string_lossy()))
+                .unwrap_or_default()
+                == folder_name
+    }) {
+        return Some(found.to_path_buf());
+    }
+
+    // Then the first executable of the root of the installation folder.
+    if let Some(found) = pool.iter().find(|path| path.parent() == Some(folder)) {
+        return Some(found.to_path_buf());
+    }
+
+    Some(pool[0].to_path_buf())
 }
 
 /// Looks for the icon of the game in the library cache.
@@ -252,8 +353,11 @@ pub fn read_library_games(library: &Path) -> Vec<SteamGame> {
             continue;
         }
 
-        let Some(exe_path) = pick_executable(&install_path) else {
-            continue;
+        // A game whose executable was not found is still listed – the path can
+        // be entered by hand in the library.
+        let (exe_path, exe_found) = match pick_executable(&install_path, &name) {
+            Some(path) => (path, true),
+            None => (install_path.clone(), false),
         };
 
         games.push(SteamGame {
@@ -262,6 +366,7 @@ pub fn read_library_games(library: &Path) -> Vec<SteamGame> {
             install_path: install_path.clone(),
             library_path: library.to_path_buf(),
             exe_path,
+            exe_found,
             icon_path: find_icon(library, &app_id),
             has_steam_api: install_path.join("steam_api.dll").is_file(),
             has_steam_api64: install_path.join("steam_api64.dll").is_file(),
@@ -341,7 +446,44 @@ mod tests {
         assert_eq!(games[0].app_id, "620");
         assert_eq!(games[0].name, "Portal 2");
         assert!(games[0].has_steam_api);
+        assert!(games[0].exe_found);
         assert!(games[0].exe_path.ends_with("portal2.exe"));
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn finds_the_executable_in_a_subfolder() {
+        let base = std::env::temp_dir().join("sse-steam-subfolder");
+        let _ = fs::remove_dir_all(&base);
+        let game_dir = base.join("steamapps/common/Some Game");
+        let binary_dir = game_dir.join("Binaries/Win64");
+        fs::create_dir_all(&binary_dir).unwrap();
+        fs::write(binary_dir.join("SomeGame.exe"), b"MZ").unwrap();
+        fs::write(game_dir.join("unins000.exe"), b"MZ").unwrap();
+
+        let found = pick_executable(&game_dir, "Some Game").expect("no executable found");
+        assert!(found.ends_with("SomeGame.exe"), "{found:?}");
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn keeps_games_without_an_executable() {
+        let base = std::env::temp_dir().join("sse-steam-without-exe");
+        let _ = fs::remove_dir_all(&base);
+        let game_dir = base.join("steamapps/common/Empty Game");
+        fs::create_dir_all(&game_dir).unwrap();
+        fs::write(
+            base.join("steamapps/appmanifest_1.acf"),
+            "\"AppState\"\n{\n\t\"appid\"\t\t\"1\"\n\t\"name\"\t\t\"Empty Game\"\n\t\"installdir\"\t\t\"Empty Game\"\n}\n",
+        )
+        .unwrap();
+
+        let games = read_library_games(&base);
+        assert_eq!(games.len(), 1);
+        assert!(!games[0].exe_found);
+        assert_eq!(games[0].exe_path, game_dir);
+
         let _ = fs::remove_dir_all(&base);
     }
 }

@@ -442,6 +442,38 @@ pub fn detect_runtimes() -> Vec<RuntimeCandidate> {
     candidates
 }
 
+/// Creates a symbolic link when the target does not exist yet.
+fn link_if_missing(link: &Path, target: &Path) -> std::io::Result<()> {
+    match std::fs::symlink_metadata(link) {
+        Ok(_) => Ok(()),
+        Err(_) => std::os::unix::fs::symlink(target, link),
+    }
+}
+
+/// Prepares the compatibility data directory for a Proton launch.
+///
+/// Proton only prepares the prefix (`setup_prefix`) when it starts a game
+/// through its `run` mode.  The loader is started with `runinprefix`, which
+/// skips that step – therefore the `C:` and the `Z:` drive would be missing
+/// and the loader could not reach the game.  The links are created here, the
+/// same way Proton creates them for its own prefixes.
+pub fn prepare_compat_prefix(compat_data_path: &Path) -> std::io::Result<()> {
+    let prefix = compat_data_path.join("pfx");
+    fs::create_dir_all(prefix.join("drive_c"))?;
+    let devices = prefix.join("dosdevices");
+    fs::create_dir_all(&devices)?;
+    // The `C:` drive points at the `drive_c` folder of the prefix …
+    link_if_missing(&devices.join("c:"), Path::new("../drive_c"))?;
+    // … and the `Z:` drive at the root of the file system.
+    link_if_missing(&devices.join("z:"), Path::new("/"))?;
+    Ok(())
+}
+
+/// Returns the directory of the default prefix of a Proton installation.
+pub fn default_prefix_dir(runtime: &RuntimeCandidate) -> PathBuf {
+    runtime.base_dir.join("files/share/default_pfx")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -494,6 +526,31 @@ mod tests {
         )
         .unwrap();
         assert_eq!(proton_version(&base), "8.32");
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn prepares_the_drives_of_the_prefix() {
+        let base = std::env::temp_dir().join("sse-proton-prefix");
+        let _ = fs::remove_dir_all(&base);
+
+        prepare_compat_prefix(&base).unwrap();
+        let devices = base.join("pfx/dosdevices");
+        assert!(base.join("pfx/drive_c").is_dir());
+        assert!(devices.join("c:").exists());
+        assert!(devices.join("z:").exists());
+        assert_eq!(
+            fs::read_link(devices.join("z:")).unwrap(),
+            PathBuf::from("/")
+        );
+
+        // A second run does not destroy the links.
+        prepare_compat_prefix(&base).unwrap();
+        assert_eq!(
+            fs::read_link(devices.join("z:")).unwrap(),
+            PathBuf::from("/")
+        );
+
         let _ = fs::remove_dir_all(&base);
     }
 }

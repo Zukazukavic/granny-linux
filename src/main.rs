@@ -10,8 +10,10 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::time::Duration;
 
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
 
 use crate::core::defaults::{
     as_dlcs, as_flag, as_list, as_number, as_text, default_game_entry, ConfigValue, DlcEntry,
@@ -114,7 +116,29 @@ struct UiState {
     store: AppStore,
     global_draft: BTreeMap<String, String>,
     game_draft: BTreeMap<String, String>,
+    search: String,
+    api_cache: BTreeMap<String, String>,
+    folder_rx: Receiver<FolderResult>,
+    folder_tx: Sender<FolderResult>,
 }
+
+/// The answer of the folder picker.
+struct FolderResult {
+    /// The setting the folder belongs to.
+    key: String,
+    /// The folder the user chose.
+    path: Option<PathBuf>,
+}
+
+/// The settings a folder can be chosen for.
+const FOLDER_SETTINGS: &[(&str, &str)] = &[
+    ("sseFolder", "Choose the SmartSteamEmu folder"),
+    (
+        "compatDataPath",
+        "Choose the Proton compatibility data folder",
+    ),
+    ("configPath", "Choose the folder of config.xml"),
+];
 
 /// Returns the raw value of a setting.
 fn raw_value(value: Option<&ConfigValue>, kind: u8) -> String {
@@ -279,30 +303,55 @@ fn steam_api_of(executable: &str) -> Option<PathBuf> {
     }
 }
 
+/// The state of the `steam_api.dll` of a game.
+///
+/// The signature of the file is expensive to compute, therefore the result is
+/// kept for every path that was already checked.
+fn api_status(state: &mut UiState, path: &str) -> String {
+    if let Some(cached) = state.api_cache.get(path) {
+        return cached.clone();
+    }
+    let status = match steam_api_of(path) {
+        Some(file) => {
+            let result = crate::core::authenticode::verify_steam_api(&file);
+            if result.signed {
+                "signed by Valve".to_string()
+            } else {
+                result.summary()
+            }
+        }
+        None => "no steam_api.dll found".to_string(),
+    };
+    state.api_cache.insert(path.to_string(), status.clone());
+    status
+}
+
 /// Pushes the game library into the interface.
+///
+/// The list can be filtered by a search term – the position of a game in the
+/// model is therefore not the position of the game in the library, which is
+/// why every entry remembers its own index.
 fn refresh_library(window: &MainWindow, state: &mut UiState) {
     let selected = window.get_selected_game();
-    let games: Vec<GameItem> = state
-        .store
-        .games()
+    let search = state.search.trim().to_lowercase();
+    let library = state.store.games();
+    let games: Vec<GameItem> = library
         .iter()
         .enumerate()
+        .filter(|(_, game)| {
+            if search.is_empty() {
+                return true;
+            }
+            let name = as_text(game.get("GameName")).to_lowercase();
+            let app_id = as_number(game.get("AppId")).to_string();
+            name.contains(&search) || app_id.contains(&search)
+        })
         .map(|(index, game)| {
             let name = as_text(game.get("GameName"));
             let appid = as_number(game.get("AppId")).to_string();
             let path = as_text(game.get("Path"));
             let category = as_text(game.get("Category"));
-            let api = match steam_api_of(&path) {
-                Some(file) => {
-                    let status = crate::core::authenticode::verify_steam_api(&file);
-                    if status.signed {
-                        "signed by Valve".to_string()
-                    } else {
-                        status.summary()
-                    }
-                }
-                None => "no steam_api.dll found".to_string(),
-            };
+            let api = api_status(state, &path);
             GameItem {
                 name: if name.is_empty() {
                     "Unnamed game".into()
@@ -315,6 +364,7 @@ fn refresh_library(window: &MainWindow, state: &mut UiState) {
                 apistatus: api.into(),
                 apisigned: false,
                 selected: index as i32 == selected,
+                index: index as i32,
             }
         })
         .collect();
@@ -371,6 +421,7 @@ fn refresh_steam(window: &MainWindow, state: &mut UiState) {
                 path: game.exe_path.display().to_string().into(),
                 hasapi: game.has_steam_api || game.has_steam_api64,
                 imported: false,
+                found: game.exe_found,
             })
             .collect(),
         None => Vec::new(),
@@ -393,6 +444,7 @@ fn refresh_log(window: &MainWindow, state: &mut UiState) {
         status = format!("{status} · {running} game(s) running");
     }
     window.set_status_text(status.into());
+    window.set_running(running as i32);
 }
 
 /// Pushes the payload information into the interface.
@@ -507,14 +559,96 @@ fn bundled_payload_folder() -> Option<PathBuf> {
     candidates.into_iter().find(|candidate| candidate.is_dir())
 }
 
+/// The folder a dialog of the given setting starts in.
+fn folder_start_point(state: &UiState, key: &str) -> PathBuf {
+    let settings = state.store.settings();
+    let preferred = match key {
+        "sseFolder" => settings.sse_folder.as_ref().map(PathBuf::from),
+        "compatDataPath" => settings
+            .runtime
+            .compat_data_path
+            .as_ref()
+            .map(PathBuf::from),
+        "configPath" => settings.config_path.as_ref().map(PathBuf::from),
+        _ => None,
+    };
+    crate::core::dialog::starting_point(preferred.as_deref())
+}
+
+/// Opens the folder picker of the desktop in the background.
+///
+/// The dialog of the desktop blocks until the user made a choice, therefore
+/// it must not run in the thread of the interface.
+fn open_folder_picker(state: &UiState, key: &str) {
+    let Some((_, title)) = FOLDER_SETTINGS.iter().find(|(name, _)| *name == key) else {
+        return;
+    };
+    let title = (*title).to_string();
+    let start = folder_start_point(state, key);
+    let key = key.to_string();
+    let sender = state.folder_tx.clone();
+    std::thread::spawn(move || {
+        let path = crate::core::dialog::pick_folder(&title, &start);
+        let _ = sender.send(FolderResult { key, path });
+    });
+}
+
+/// Stores the folder the user chose.
+fn apply_folder(state: &mut UiState, key: &str, path: &str) {
+    let mut settings: AppSettings = state.store.settings().clone();
+    match key {
+        "sseFolder" => settings.sse_folder = Some(path.to_string()),
+        "compatDataPath" => settings.runtime.compat_data_path = Some(path.to_string()),
+        "configPath" => settings.config_path = Some(path.to_string()),
+        _ => return,
+    }
+    state.store.save_settings(settings);
+}
+
+/// Collects the answers of the folder picker.
+fn collect_folder_results(state: &mut UiState) -> bool {
+    let mut changed = false;
+    loop {
+        match state.folder_rx.try_recv() {
+            Ok(result) => {
+                match result.path {
+                    Some(path) => {
+                        let text = path.display().to_string();
+                        apply_folder(state, &result.key, &text);
+                        state
+                            .store
+                            .log(format!("The folder {text} was chosen for {}.", result.key));
+                    }
+                    None => {
+                        state
+                            .store
+                            .log(format!("The folder dialog of {} was closed.", result.key));
+                    }
+                }
+                changed = true;
+            }
+            Err(TryRecvError::Empty) => break,
+            Err(TryRecvError::Disconnected) => break,
+        }
+    }
+    changed
+}
+
 fn main() -> Result<(), slint::PlatformError> {
     let mut store = AppStore::new(bundled_payload_folder());
     store.init();
 
+    // The channel of the folder picker connects the dialog of the desktop
+    // with the interface.
+    let (folder_tx, folder_rx) = mpsc::channel();
     let state = Rc::new(RefCell::new(UiState {
         store,
         global_draft: BTreeMap::new(),
         game_draft: BTreeMap::new(),
+        search: String::new(),
+        api_cache: BTreeMap::new(),
+        folder_rx,
+        folder_tx,
     }));
 
     // The drafts start with the values that are stored on the disk.
@@ -684,11 +818,13 @@ fn main() -> Result<(), slint::PlatformError> {
                     game.insert(desc.key.to_string(), config_value(desc.kind, &raw));
                 }
                 let result = guard.store.launch(&game, "", false);
-                guard.store.log(format!(
-                    "{}: {}",
-                    if result.ok { "Started" } else { "Failed" },
-                    result.message
-                ));
+                if result.ok {
+                    guard.store.log("The game was started.");
+                } else {
+                    guard
+                        .store
+                        .log(format!("The game was not started: {}", result.message));
+                }
                 refresh_log(&window, &mut guard);
             }
         });
@@ -712,11 +848,15 @@ fn main() -> Result<(), slint::PlatformError> {
                     game.insert(desc.key.to_string(), config_value(desc.kind, &raw));
                 }
                 let result = guard.store.launch(&game, "", true);
-                guard.store.log(format!(
-                    "{}: {}",
-                    if result.ok { "Started" } else { "Failed" },
-                    result.message
-                ));
+                if result.ok {
+                    guard
+                        .store
+                        .log("The game was started without the emulator.");
+                } else {
+                    guard
+                        .store
+                        .log(format!("The game was not started: {}", result.message));
+                }
                 refresh_log(&window, &mut guard);
             }
         });
@@ -758,6 +898,84 @@ fn main() -> Result<(), slint::PlatformError> {
                 let mut guard = state.borrow_mut();
                 guard.store.clear_log();
                 refresh_log(&window, &mut guard);
+            }
+        });
+
+        window.on_save_log({
+            let state = state.clone();
+            let weak = weak.clone();
+            move || {
+                let Some(window) = weak.upgrade() else {
+                    return;
+                };
+                let mut guard = state.borrow_mut();
+                match guard.store.save_log() {
+                    Ok(path) => guard
+                        .store
+                        .log(format!("The log was written to {}.", path.display())),
+                    Err(error) => guard
+                        .store
+                        .log(format!("The log could not be saved: {error}")),
+                }
+                refresh_log(&window, &mut guard);
+            }
+        });
+
+        window.on_open_log_folder({
+            let state = state.clone();
+            let weak = weak.clone();
+            move || {
+                let Some(window) = weak.upgrade() else {
+                    return;
+                };
+                let mut guard = state.borrow_mut();
+                let folder = guard.store.log_dir().to_path_buf();
+                match std::process::Command::new("xdg-open")
+                    .arg(&folder)
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .spawn()
+                {
+                    Ok(_) => guard
+                        .store
+                        .log(format!("The log folder {} was opened.", folder.display())),
+                    Err(error) => guard
+                        .store
+                        .log(format!("The log folder could not be opened: {error}")),
+                }
+                refresh_log(&window, &mut guard);
+            }
+        });
+
+        window.on_pick_folder({
+            let state = state.clone();
+            let weak = weak.clone();
+            move |key| {
+                let Some(window) = weak.upgrade() else {
+                    return;
+                };
+                let key = key.to_string();
+                {
+                    let guard = state.borrow();
+                    open_folder_picker(&guard, &key);
+                }
+                let mut guard = state.borrow_mut();
+                refresh_log(&window, &mut guard);
+            }
+        });
+
+        window.on_search_changed({
+            let state = state.clone();
+            let weak = weak.clone();
+            move |text| {
+                let Some(window) = weak.upgrade() else {
+                    return;
+                };
+                let text = text.to_string();
+                let mut guard = state.borrow_mut();
+                guard.search = text.clone();
+                window.set_search_text(text.into());
+                refresh_library(&window, &mut guard);
             }
         });
 
@@ -899,6 +1117,36 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         let mut guard = state.borrow_mut();
         refresh_all(&window, &mut guard);
+    }
+
+    // The output of the runtime arrives in the background – a timer collects
+    // it and shows it in the log of the interface.  The timer lives as long
+    // as the interface runs.
+    let timer = Timer::default();
+    {
+        let state = state.clone();
+        let weak = window.as_weak();
+        timer.start(TimerMode::Repeated, Duration::from_millis(300), move || {
+            let Some(window) = weak.upgrade() else {
+                return;
+            };
+            let Ok(mut guard) = state.try_borrow_mut() else {
+                return;
+            };
+            let before = guard.store.log_lines().len();
+            guard.store.poll();
+            if guard.store.log_lines().len() != before {
+                refresh_log(&window, &mut guard);
+            }
+            // A folder that was chosen is written into the settings – the
+            // fields of the interface are only updated then, so that the
+            // text the user types is not overwritten.
+            if collect_folder_results(&mut guard) {
+                refresh_runtime_settings(&window, &mut guard);
+                refresh_payload(&window, &mut guard);
+                refresh_log(&window, &mut guard);
+            }
+        });
     }
 
     // `--self-test` builds the interface and exits again.  It is used by the
