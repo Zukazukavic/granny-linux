@@ -180,9 +180,15 @@ fi
 # `dlopen` – they never show up in the output of `ldd` and would be missing
 # on a system that does not have them installed.  Without them the launcher
 # panics before the first window is opened.
+#
+# The list is the one of the windowing system of Slint (winit):
+#   X11      libX11, libX11-xcb, libxcb, libXcursor, libXi, libxkbcommon,
+#            libxkbcommon-x11
+#   Wayland  libwayland-client, libwayland-egl, libxkbcommon
 for name in \
+  libX11.so.6 libX11-xcb.so.1 libxcb.so.1 libXcursor.so.1 libXi.so.6 \
   libxkbcommon.so.0 libxkbcommon-x11.so.0 \
-  libwayland-client.so.0 libwayland-cursor.so.0 libwayland-egl.so.1 \
+  libwayland-client.so.0 libwayland-egl.so.1 \
   libudev.so.1 libdbus-1.so.3
 do
   found="$(ldconfig -p 2>/dev/null | awk -v n="$name" '$1 == n { print $NF; exit }')"
