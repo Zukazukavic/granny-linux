@@ -26,6 +26,8 @@ pub struct LaunchPlan {
     pub mapper: PathMapper,
     /// A human readable representation for the log panel.
     pub description: String,
+    /// The directory the process is started in.
+    pub working_dir: Option<PathBuf>,
 }
 
 impl LaunchPlan {
@@ -121,6 +123,8 @@ pub struct LaunchPlanOptions<'a> {
     pub steam_root: Option<PathBuf>,
     /// The Proton compatibility data directory.
     pub compat_data_path: Option<PathBuf>,
+    /// The directory the process is started in.
+    pub working_dir: Option<PathBuf>,
 }
 
 /// Builds the command line that starts a Windows executable.
@@ -132,6 +136,7 @@ pub fn build_launch_plan(options: &LaunchPlanOptions) -> LaunchPlan {
         args,
         steam_root,
         compat_data_path,
+        working_dir,
     } = options;
 
     let mut env: BTreeMap<String, String> = settings.env.clone();
@@ -163,6 +168,7 @@ pub fn build_launch_plan(options: &LaunchPlanOptions) -> LaunchPlan {
             env,
             mapper: PathMapper::new(None),
             description: command,
+            working_dir: working_dir.clone(),
         };
     }
 
@@ -197,6 +203,7 @@ pub fn build_launch_plan(options: &LaunchPlanOptions) -> LaunchPlan {
             env,
             mapper: PathMapper::new(Some(compat.join("pfx/drive_c"))),
             description: format!("{} · runinprefix {windows_exe}", runtime.label),
+            working_dir: working_dir.clone(),
         };
     }
 
@@ -215,6 +222,7 @@ pub fn build_launch_plan(options: &LaunchPlanOptions) -> LaunchPlan {
         env,
         mapper: PathMapper::new(Some(prefix.join("drive_c"))),
         description: format!("{} · {windows_exe}", runtime.label),
+        working_dir: working_dir.clone(),
     }
 }
 
@@ -275,6 +283,7 @@ mod tests {
             args: vec!["Z:\\home\\user\\launcher.ini".into()],
             steam_root: Some(PathBuf::from("/usr/share/steam")),
             compat_data_path: Some(PathBuf::from("/tmp/compat")),
+            working_dir: None,
         });
 
         assert_eq!(plan.command, runtime.path.display().to_string());
@@ -309,6 +318,7 @@ mod tests {
             args: Vec::new(),
             steam_root: None,
             compat_data_path: Some(PathBuf::from("/tmp/compat")),
+            working_dir: None,
         });
         assert_eq!(
             plan.mapper.to_windows("/tmp/compat/pfx/drive_c/games"),

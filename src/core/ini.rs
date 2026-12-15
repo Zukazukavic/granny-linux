@@ -30,6 +30,11 @@ fn bool_text(value: bool) -> &'static str {
 }
 
 /// Resolves a possibly relative path against the SmartSteamEmu folder.
+///
+/// This is the port of `CApp.GetAbsolutePath`: a path that contains a colon
+/// is a Windows path and is used as it is, a path that starts with a
+/// backslash loses that backslash and every other path is combined with the
+/// folder of the emulator.
 fn absolute_path(value: &str, base_dir: &str) -> String {
     if value.is_empty() {
         return base_dir.to_string();
@@ -38,9 +43,13 @@ fn absolute_path(value: &str, base_dir: &str) -> String {
         return value.to_string(); // already a Windows path
     }
     if value.starts_with('/') {
-        return value.to_string();
+        return value.to_string(); // already an absolute path
     }
-    format!("{}/{}", base_dir.trim_end_matches('/'), value)
+    let relative = value.strip_prefix('\\').unwrap_or(value);
+    if relative.is_empty() {
+        return base_dir.to_string();
+    }
+    format!("{}/{}", base_dir.trim_end_matches('/'), relative)
 }
 
 /// Builds the content of `launcher.ini`.
@@ -480,8 +489,27 @@ mod tests {
     }
 
     #[test]
-    fn the_extra_command_line_has_no_separator() {
-        let mut game = default_game_entry();
+    fn resolves_the_paths_like_the_windows_launcher() {
+        // A relative path is combined with the folder of the emulator.
+        assert_eq!(absolute_path("game.exe", "/opt/sse"), "/opt/sse/game.exe");
+        // A path that starts with a backslash loses that backslash.
+        assert_eq!(absolute_path("\\game.exe", "/opt/sse"), "/opt/sse/game.exe");
+        // A path with a colon is a Windows path.
+        assert_eq!(
+            absolute_path("Z:\\games\\game.exe", "/opt/sse"),
+            "Z:\\games\\game.exe"
+        );
+        // An absolute path is used as it is.
+        assert_eq!(
+            absolute_path("/games/game.exe", "/opt/sse"),
+            "/games/game.exe"
+        );
+        // An empty path is the folder of the emulator.
+        assert_eq!(absolute_path("", "/opt/sse"), "/opt/sse");
+    }
+
+    #[test]
+    fn the_extra_command_line_has_no_separator() {        let mut game = default_game_entry();
         game.insert("CommandLine".into(), ConfigValue::Text("-windowed".into()));
 
         let config = default_global_config();

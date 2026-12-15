@@ -6,8 +6,11 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::time::Instant;
 
 use crate::core::defaults::{
     as_flag, as_number, as_text, default_game_entry, default_global_config, game_list,
@@ -21,13 +24,37 @@ use crate::core::paths::{
     PayloadSource, PayloadStatus,
 };
 use crate::core::persist::{load_settings, save_settings, AppSettings};
-use crate::core::proton::{detect_runtimes, RuntimeCandidate, RuntimeKind};
+use crate::core::proton::{detect_runtimes, prepare_compat_prefix, RuntimeCandidate, RuntimeKind};
 use crate::core::steam::{scan_steam, SteamLibrary};
 use crate::core::winpath::PathMapper;
 use crate::core::xml::{parse_config, serialise_config};
 
 /// The maximum number of log lines that are kept in memory.
 const MAX_LOG_LINES: usize = 2000;
+
+/// An event of a running launch.
+#[derive(Clone, Debug)]
+pub enum LaunchEvent {
+    /// A line of the output of the runtime.
+    Output {
+        /// The number of the launch the line belongs to.
+        launch: u64,
+        /// The line itself.
+        line: String,
+    },
+}
+
+/// A game that is currently running.
+struct RunningLaunch {
+    /// The number of the launch.
+    id: u64,
+    /// The process of the runtime.
+    child: Child,
+    /// The command line that was used.
+    description: String,
+    /// The moment the game was started.
+    started: Instant,
+}
 
 /// The result of a launch.
 #[derive(Clone, Debug, Default)]
@@ -50,8 +77,11 @@ pub struct AppStore {
     steam: Option<SteamLibrary>,
     runtimes: Vec<RuntimeCandidate>,
     log_lines: Vec<String>,
-    running: Vec<Child>,
+    running: Vec<RunningLaunch>,
     bundled_folder: Option<PathBuf>,
+    events_tx: Sender<LaunchEvent>,
+    events_rx: Receiver<LaunchEvent>,
+    next_launch_id: u64,
 }
 
 impl AppStore {
@@ -62,6 +92,7 @@ impl AppStore {
 
     /// Creates a store with explicit directories (used by the tests).
     pub fn with_paths(paths: AppPaths, bundled_folder: Option<PathBuf>) -> Self {
+        let (events_tx, events_rx) = mpsc::channel();
         Self {
             paths,
             config: default_global_config(),
@@ -77,6 +108,9 @@ impl AppStore {
             log_lines: Vec::new(),
             running: Vec::new(),
             bundled_folder,
+            events_tx,
+            events_rx,
+            next_launch_id: 1,
         }
     }
 
@@ -316,13 +350,7 @@ impl AppStore {
 
     /// The launch plan of the current runtime.
     fn current_plan(&self) -> LaunchPlan {
-        let compat_data_path = self
-            .settings
-            .runtime
-            .compat_data_path
-            .clone()
-            .map(PathBuf::from)
-            .unwrap_or_else(default_compat_data_path);
+        let compat_data_path = self.compat_data_path();
         let steam_root = self.steam.as_ref().map(|steam| steam.steam_root.clone());
 
         let runtime = match pick_runtime(&self.runtimes, &self.settings.runtime) {
@@ -345,6 +373,7 @@ impl AppStore {
                     args: Vec::new(),
                     steam_root: steam_root.clone(),
                     compat_data_path: Some(compat_data_path),
+                    working_dir: None,
                 });
                 plan.mapper = PathMapper::new(None);
                 return plan;
@@ -358,7 +387,18 @@ impl AppStore {
             args: Vec::new(),
             steam_root,
             compat_data_path: Some(compat_data_path),
+            working_dir: None,
         })
+    }
+
+    /// The directory that holds the compatibility data of Proton.
+    pub fn compat_data_path(&self) -> PathBuf {
+        self.settings
+            .runtime
+            .compat_data_path
+            .clone()
+            .map(PathBuf::from)
+            .unwrap_or_else(default_compat_data_path)
     }
 
     /// Builds the `launcher.ini` of a game without starting it.
@@ -390,13 +430,7 @@ SmartSteamEmu folder in the runtime settings."
             };
         }
 
-        let compat_data_path = self
-            .settings
-            .runtime
-            .compat_data_path
-            .clone()
-            .map(PathBuf::from)
-            .unwrap_or_else(default_compat_data_path);
+        let compat_data_path = self.compat_data_path();
         let steam_root = self.steam.as_ref().map(|steam| steam.steam_root.clone());
 
         let Some(runtime) = pick_runtime(&self.runtimes, &self.settings.runtime).cloned() else {
@@ -416,6 +450,7 @@ Compatibility) or plain Wine and try again."
             args: Vec::new(),
             steam_root,
             compat_data_path: Some(compat_data_path.clone()),
+            working_dir: Some(self.payload.folder.clone()),
         });
 
         let loader = if as_flag(game.get("Use64Launcher")) {
@@ -444,6 +479,7 @@ Compatibility) or plain Wine and try again."
                 &[plan.prefix_args.clone(), args].concat(),
                 &plan.env,
                 &plan.description,
+                plan.working_dir.clone(),
             );
         }
 
@@ -463,6 +499,11 @@ Compatibility) or plain Wine and try again."
                     message: format!("Could not create the Proton prefix directory: {error}"),
                     command: String::new(),
                 };
+            }
+            // `runinprefix` does not prepare the prefix – the drives of the
+            // prefix have to exist before the loader is started.
+            if let Err(error) = prepare_compat_prefix(&compat_data_path) {
+                self.log(format!("Could not prepare the Proton prefix: {error}"));
             }
         }
 
@@ -491,16 +532,27 @@ Compatibility) or plain Wine and try again."
         let mut args = plan.prefix_args.clone();
         args.push(loader_windows);
         args.push(ini_windows);
-        self.spawn_process(&plan.command, &args, &plan.env, &plan.description)
+        self.spawn_process(
+            &plan.command,
+            &args,
+            &plan.env,
+            &plan.description,
+            plan.working_dir.clone(),
+        )
     }
 
-    /// Starts a process and logs its output.
+    /// Starts a process and watches its output.
+    ///
+    /// The output of the runtime is not written to the terminal of the
+    /// launcher – it is read by a thread and shown in the log of the
+    /// interface, which is the only place where the user can see it.
     fn spawn_process(
         &mut self,
         command: &str,
         args: &[String],
         env: &BTreeMap<String, String>,
         description: &str,
+        working_dir: Option<PathBuf>,
     ) -> LaunchResult {
         if command.is_empty() {
             return LaunchResult {
@@ -515,16 +567,38 @@ Compatibility) or plain Wine and try again."
             .args(args)
             .envs(env)
             .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::inherit());
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        if let Some(dir) = working_dir {
+            if dir.is_dir() {
+                process.current_dir(dir);
+            }
+        }
 
         match process.spawn() {
-            Ok(child) => {
+            Ok(mut child) => {
+                let id = self.next_launch_id;
+                self.next_launch_id += 1;
+
+                if let Some(stdout) = child.stdout.take() {
+                    self.read_output(id, stdout, "out");
+                }
+                if let Some(stderr) = child.stderr.take() {
+                    self.read_output(id, stderr, "err");
+                }
+
                 self.log(format!("$ {description}"));
-                self.running.push(child);
+                self.running.push(RunningLaunch {
+                    id,
+                    child,
+                    description: description.to_string(),
+                    started: Instant::now(),
+                });
                 LaunchResult {
                     ok: true,
-                    message: "Game started".into(),
+                    message: "The loader was started. The output of the runtime appears in the \
+log."
+                        .into(),
                     command: description.to_string(),
                 }
             }
@@ -536,10 +610,103 @@ Compatibility) or plain Wine and try again."
         }
     }
 
+    /// Reads the output of a runtime and forwards it into the log.
+    fn read_output<R: std::io::Read + Send + 'static>(
+        &self,
+        id: u64,
+        stream: R,
+        origin: &str,
+    ) {
+        let sender = self.events_tx.clone();
+        let origin = origin.to_string();
+        std::thread::spawn(move || {
+            let reader = BufReader::new(stream);
+            for line in reader.lines() {
+                let Ok(line) = line else { break };
+                if line.trim().is_empty() {
+                    continue;
+                }
+                if sender
+                    .send(LaunchEvent::Output {
+                        launch: id,
+                        line: format!("[{origin}] {line}"),
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        });
+    }
+
+    /// Collects the output of the running games and notices the games that
+    /// ended.
+    ///
+    /// The method is called by the timer of the interface, because the output
+    /// of the runtime arrives in the background.
+    pub fn poll(&mut self) {
+        loop {
+            match self.events_rx.try_recv() {
+                Ok(LaunchEvent::Output { launch: _, line }) => {
+                    self.log(line);
+                }
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => break,
+            }
+        }
+
+        let mut finished: Vec<(u64, Option<i32>, String, u128)> = Vec::new();
+        let mut problems: Vec<String> = Vec::new();
+        for launch in self.running.iter_mut() {
+            match launch.child.try_wait() {
+                Ok(Some(status)) => finished.push((
+                    launch.id,
+                    status.code(),
+                    launch.description.clone(),
+                    launch.started.elapsed().as_millis(),
+                )),
+                Ok(None) => {}
+                Err(error) => {
+                    problems.push(format!("The game could not be watched: {error}"));
+                    finished.push((
+                        launch.id,
+                        None,
+                        launch.description.clone(),
+                        launch.started.elapsed().as_millis(),
+                    ));
+                }
+            }
+        }
+
+        for problem in problems {
+            self.log(problem);
+        }
+
+        if finished.is_empty() {
+            return;
+        }
+        self.running
+            .retain(|launch| !finished.iter().any(|(id, ..)| *id == launch.id));
+
+        for (_id, code, description, millis) in finished {
+            match code {
+                Some(0) => self.log(format!(
+                    "The game {description} ended after {millis} ms without an error."
+                )),
+                Some(code) => self.log(format!(
+                    "The game {description} failed with the exit code {code} after {millis} ms."
+                )),
+                None => self.log(format!(
+                    "The game {description} was stopped after {millis} ms."
+                )),
+            }
+        }
+    }
+
     /// Stops every running game.
     pub fn stop_all(&mut self) {
-        for child in &mut self.running {
-            let _ = child.kill();
+        for launch in &mut self.running {
+            let _ = launch.child.kill();
         }
         self.running.clear();
     }
@@ -562,11 +729,46 @@ Compatibility) or plain Wine and try again."
                 continue;
             }
             self.log_lines.push(line.to_string());
+            self.append_to_log_file(line);
         }
         if self.log_lines.len() > MAX_LOG_LINES {
             let excess = self.log_lines.len() - MAX_LOG_LINES;
             self.log_lines.drain(0..excess);
         }
+    }
+
+    /// Writes a line into the log file of the launcher.
+    ///
+    /// The file makes it possible to read the output of a game after the
+    /// launcher was closed.
+    fn append_to_log_file(&self, line: &str) {
+        use std::io::Write;
+        let path = self.paths.log_dir.join("launcher.log");
+        if let Ok(mut file) = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
+            let _ = writeln!(file, "{line}");
+        }
+    }
+
+    /// Writes the log into a file of the log directory.
+    ///
+    /// The path of the file is returned, so that it can be shown to the user.
+    pub fn save_log(&mut self) -> std::io::Result<PathBuf> {
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|value| value.as_secs())
+            .unwrap_or_default();
+        let path = self.paths.log_dir.join(format!("launcher-{stamp}.log"));
+        let mut text = String::new();
+        for line in &self.log_lines {
+            text.push_str(line);
+            text.push('\n');
+        }
+        fs::write(&path, text)?;
+        Ok(path)
     }
 
     /// Removes every line of the log.

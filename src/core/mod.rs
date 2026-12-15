@@ -11,6 +11,7 @@
 
 pub mod authenticode;
 pub mod defaults;
+pub mod dialog;
 pub mod ini;
 pub mod launch;
 pub mod paths;
