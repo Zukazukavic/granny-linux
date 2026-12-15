@@ -1,13 +1,22 @@
+# Rust build artifacts
+/target/
+**/*.rs.bk
+Cargo.lock.orig
+
+# Node / Electron leftovers of the previous implementation
 node_modules/
 out/
-dist/
-release/
+.vite/
+*.tsbuildinfo
+
+# Packaging
+/dist/
+/build/
+/release/
 *.log
 .DS_Store
 .idea/
 .vscode/
-*.tsbuildinfo
-.vite/
 
 # Locally cached SmartSteamEmu payload (fetched by scripts/fetch-sse-payload.sh)
 resources/smartsteamemu/*

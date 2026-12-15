@@ -138,8 +138,6 @@ if [[ -n "${SSE_PAYLOAD_URL:-}" ]]; then
 fi
 
 # ------------------------------------------------------------- 4. github mirror
-command -v node >/dev/null 2>&1 || die "node is required for the GitHub mirror fallback"
-
 log "Fetching SmartSteamEmu payload from $SSE_REPO via the GitHub API"
 mkdir -p "$OUT_DIR"
 
@@ -147,7 +145,9 @@ api_headers
 
 if [[ -z "$SSE_REF" ]]; then
   SSE_REF="$(curl -fsSL -H "Accept: application/vnd.github+json" "${AUTH_HEADER[@]}" \
-    "https://api.github.com/repos/${SSE_REPO}" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).default_branch||"main")}catch{console.log("main")}})')"
+    "https://api.github.com/repos/${SSE_REPO}" \
+    | awk -F'"' '/"default_branch"/{print $4; exit}')"
+  [[ -n "$SSE_REF" ]] || SSE_REF="main"
   log "Using default branch: $SSE_REF"
 fi
 
@@ -159,19 +159,40 @@ curl -fsSL -H "Accept: application/vnd.github+json" "${AUTH_HEADER[@]}" \
   "$api" -o "$tree_json" || die "Unable to reach the GitHub API for $SSE_REPO"
 
 # Map "<repo path>" -> blob sha for every file we care about.
-mapfile -t wanted_shas < <(node -e '
-const fs = require("fs");
-const tree = JSON.parse(fs.readFileSync(process.argv[1], "utf8")).tree || [];
-const prefix = process.argv[2];
-const wanted = JSON.parse(process.argv[3]);
-const byPath = new Map(tree.filter(n => n.type === "blob").map(n => [n.path, n.sha]));
-for (const [src, dest] of wanted) {
-  const full = prefix + "/" + src;
-  const sha = byPath.get(full);
-  if (!sha) { console.error("missing in mirror: " + full); continue; }
-  console.log(sha + "\t" + dest);
-}
-' "$tree_json" "$SSE_PREFIX" "$(node -e 'console.log(JSON.stringify(process.argv.slice(1).map(l=>l.split("|"))))' "${PAYLOAD_FILES[@]}")")
+# The tree of the mirror is parsed with awk so that the build does not need a
+# JavaScript runtime.
+mapfile -t mirror_entries < <(awk -v prefix="$SSE_PREFIX" '
+  /"path":/ {
+    line = $0
+    sub(/^.*"path": *"/, "", line)
+    sub(/".*$/, "", line)
+    path = line
+    next
+  }
+  /"sha":/ {
+    line = $0
+    sub(/^.*"sha": *"/, "", line)
+    sub(/".*$/, "", line)
+    if (path == "") next
+    if (index(path, prefix "/") == 1) {
+      print substr(path, length(prefix) + 2) "\t" line
+    }
+  }
+' "$tree_json")
+
+wanted_shas=()
+for entry in "${mirror_entries[@]}"; do
+  rel="${entry%%$'\t'*}"
+  sha="${entry#*$'\t'}"
+  for mapping in "${PAYLOAD_FILES[@]}"; do
+    src="${mapping%%|*}"
+    dest="${mapping##*|}"
+    if [[ "$rel" == "$src" ]]; then
+      wanted_shas+=("${sha}"$'\t'"${dest}")
+      break
+    fi
+  done
+done
 
 if [[ ${#wanted_shas[@]} -eq 0 ]]; then
   die "Mirror $SSE_REPO@$SSE_REF does not contain $SSE_PREFIX (set SSE_PAYLOAD_DIR / SSE_PAYLOAD_ARCHIVE / SSE_PAYLOAD_URL to override)"

@@ -2,28 +2,192 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: ["**"]
+    tags-ignore: ["v*"]
   pull_request:
 
+permissions:
+  contents: write
+
 jobs:
-  check:
-    name: Type check and test
+  format:
+    name: Format the sources
     runs-on: ubuntu-22.04
+    outputs:
+      sha: ${{ steps.revision.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - name: Set up the Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
         with:
-          node-version: 22
-          cache: npm
+          components: rustfmt
 
-      - run: npm ci --no-audit --no-fund
+      - name: Format the sources with rustfmt
+        id: formatting
+        run: |
+          set -euo pipefail
+          cargo fmt --all
+          if git diff --quiet; then
+            echo "The sources are already formatted."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
 
-      - name: Type check
-        run: npm run typecheck
+      # The formatting is committed to the branch, so that the build is done
+      # with the very same sources that the check below verifies. The push of
+      # the bot does not trigger another run of the workflow.
+      - name: Commit the formatting
+        if: steps.formatting.outputs.changed == 'true' && github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "style: format the sources with rustfmt"
+          git push
 
-      - name: Unit tests
-        run: npx vitest run
+      - name: Remember the revision
+        id: revision
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  check:
+    name: Build and test
+    needs: format
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.format.outputs.sha }}
+
+      - name: Install the system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libfontconfig1-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-0 \
+            libx11-dev \
+            libxrandr-dev \
+            libxi-dev \
+            libxcursor-dev \
+            libgl1-mesa-dev \
+            libegl1-mesa-dev \
+            libwayland-dev \
+            libxcb1-dev \
+            xvfb
+
+      - name: Set up the Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: . -> target
+
+      - name: Check the formatting
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo fmt --all -- --check 2>&1 | tee fmt.log
 
       - name: Build
-        run: npm run build
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo build --release 2>&1 | tee build.log
+
+      - name: Unit tests
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo test --all-targets 2>&1 | tee test.log
+
+      # The interface is only compiled by the build above – the self test
+      # creates it for real, so that a broken interface is noticed.
+      - name: Smoke test
+        shell: bash
+        env:
+          # The runner has no graphics card – the software renderer of the
+          # windowing system is used instead.
+          SLINT_BACKEND: winit-software
+        run: |
+          set -o pipefail
+          xvfb-run -a ./target/release/smartsteamemu-linux --self-test 2>&1 | tee smoke.log
+
+      - name: Lint
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo clippy --all-targets --all-features -- -D warnings 2>&1 | tee clippy.log
+
+      # The logs of the runner cannot be downloaded from everywhere, therefore
+      # the interesting lines are published as annotations of the check run.
+      - name: Report the diagnostics
+        if: failure()
+        run: |
+          set +e
+          reported=0
+          for log in fmt.log build.log test.log clippy.log smoke.log; do
+            [[ -f "$log" ]] || continue
+            # The compiler colourises its output – the escape sequences would
+            # break the search for the error lines.
+            plain="$(sed -r 's/\x1b\[[0-9;]*m//g' "$log")"
+            for kind in error warning diff test panic; do
+              case "$kind" in
+                error)   pattern='^error(\[|:)' ;;
+                warning) pattern='^warning(\[|:)' ;;
+                diff)    pattern='^Diff in ' ;;
+                test)    pattern='FAILED|panicked at|assertion failed|test result:' ;;
+                panic)   pattern='panicked at|thread .* panicked|stack backtrace' ;;
+              esac
+              # Every log reports the errors and the warnings, only the log of
+              # the formatter reports the diffs, only the log of the tests
+              # reports the results of the tests and only the log of the
+              # smoke test reports the panics of the application.
+              if [[ "$kind" == diff && "$log" != fmt.log ]]; then
+                continue
+              fi
+              if [[ "$kind" == test && "$log" != test.log ]]; then
+                continue
+              fi
+              if [[ "$kind" == panic && "$log" != smoke.log ]]; then
+                continue
+              fi
+              block="$(printf '%s\n' "$plain" | grep -aE -A 6 "$pattern" | head -n 44)"
+              [[ -n "$block" ]] || continue
+              message=""
+              while IFS= read -r line; do
+                clean="${line//'%'/'%25'}"
+                clean="${clean//$'\r'/}"
+                if [[ -z "$message" ]]; then
+                  message="$clean"
+                else
+                  message="$message%0A$clean"
+                fi
+              done <<< "$block"
+              printf '::error title=%s (%s)::%s\n' "$log" "$kind" "$message"
+              reported=1
+            done
+          done
+
+          # If nothing was found, the last lines of the logs are published – a
+          # failure without a message is the hardest one to debug.
+          if [ "$reported" -eq 0 ]; then
+            for log in fmt.log build.log test.log clippy.log smoke.log; do
+              [[ -f "$log" ]] || continue
+              tail="$(tail -n 20 "$log" | sed -r 's/\x1b\[[0-9;]*m//g')"
+              [[ -n "${tail//[[:space:]]/}" ]] || continue
+              message=""
+              while IFS= read -r line; do
+                clean="${line//'%'/'%25'}"
+                clean="${clean//$'\r'/}"
+                if [[ -z "$message" ]]; then
+                  message="$clean"
+                else
+                  message="$message%0A$clean"
+                fi
+              done <<< "$tail"
+              printf '::error title=%s (output)::%s\n' "$log" "$message"
+            done
+          fi

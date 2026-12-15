@@ -19,14 +19,30 @@ jobs:
       - name: Check out the repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
+      - name: Install the system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libfontconfig1-dev \
+            libxkbcommon-dev \
+            libx11-dev \
+            libxrandr-dev \
+            libxi-dev \
+            libxcursor-dev \
+            libgl1-mesa-dev \
+            libegl1-mesa-dev \
+            libwayland-dev \
+            libxcb1-dev \
+            patchelf \
+            file \
+            desktop-file-utils
 
-      - name: Install dependencies
-        run: npm ci --no-audit --no-fund
+      - name: Set up the Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: . -> target
 
       - name: Build the AppImage
         env:
@@ -35,7 +51,7 @@ jobs:
           SSE_REF: ${{ vars.SSE_REF }}
         run: |
           set -o pipefail
-          bash scripts/build-appimage.sh --skip-install --skip-tests 2>&1 | tee build.log
+          bash scripts/build-appimage.sh --skip-install 2>&1 | tee build.log
 
       - name: Collect the artifact
         id: artifact
@@ -65,13 +81,26 @@ jobs:
           test -d squashfs-root
 
           # The launcher, its resources and the SmartSteamEmu payload must be
-          # inside the image – that is what makes it self contained.
-          test -f squashfs-root/AppRun
-          test -n "$(find squashfs-root -name 'sse-linux' -type f -print -quit)"
-          test -n "$(find squashfs-root -name 'SmartSteamEmu64.dll' -print -quit)"
-          test -n "$(find squashfs-root -name 'SmartSteamLoader_x64.exe' -print -quit)"
-          test -n "$(find squashfs-root -name 'app.asar' -print -quit)"
-          test -n "$(find squashfs-root -name '*.desktop' -print -quit)"
+          # inside the image – that is what makes it self contained.  Every
+          # check reports its own result, so that a failure is readable
+          # without the log of the runner.
+          failed=0
+          check() {
+            if eval "$2"; then
+              echo "✓ $1"
+            else
+              echo "✗ $1"
+              failed=1
+            fi
+          }
+          check "the AppRun script is present"        "test -f squashfs-root/AppRun"
+          check "the launcher is executable"          "test -x squashfs-root/usr/bin/smartsteamemu-linux"
+          check "the launcher is inside the image"    "test -n \"\$(find squashfs-root -name 'smartsteamemu-linux' -type f -print -quit)\""
+          check "the emulator DLL is inside the image" "test -n \"\$(find squashfs-root -name 'SmartSteamEmu64.dll' -print -quit)\""
+          check "the loader is inside the image"      "test -n \"\$(find squashfs-root -name 'SmartSteamLoader_x64.exe' -print -quit)\""
+          check "a desktop entry is inside the image" "test -n \"\$(find squashfs-root -name '*.desktop' -print -quit)\""
+          check "the icon is inside the image"        "test -n \"\$(find squashfs-root -name 'smartsteamemu-linux.png' -print -quit)\""
+          check "the icon is installed for the hicolor theme" "test -n \"\$(find squashfs-root -path '*hicolor*' -name 'smartsteamemu-linux.png' -print -quit)\""
 
           {
             echo "### AppImage verification"
@@ -83,6 +112,41 @@ jobs:
             echo "SmartSteamEmu payload files: $(find squashfs-root -name 'SmartSteamEmu*.dll' -o -name 'SmartSteamLoader*.exe' | wc -l)"
           } > verify.md
           cat verify.md >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$failed" -ne 0 ]; then
+            echo "::error title=AppImage verification::The AppImage is incomplete – see the checks above."
+            exit 1
+          fi
+
+      # The logs of the runner cannot be downloaded from everywhere, therefore
+      # the interesting lines are published as annotations of the check run.
+      - name: Report the diagnostics
+        if: failure()
+        run: |
+          set +e
+          for log in build.log; do
+            [[ -f "$log" ]] || continue
+            plain="$(sed -r 's/\x1b\[[0-9;]*m//g' "$log")"
+            for kind in error warning; do
+              case "$kind" in
+                error)   pattern='^error(\[|:)' ;;
+                warning) pattern='^warning(\[|:)' ;;
+              esac
+              block="$(printf '%s\n' "$plain" | grep -aE -A 6 "$pattern" | head -n 44)"
+              [[ -n "$block" ]] || continue
+              message=""
+              while IFS= read -r line; do
+                clean="${line//'%'/'%25'}"
+                clean="${clean//$'\r'/}"
+                if [[ -z "$message" ]]; then
+                  message="$clean"
+                else
+                  message="$message%0A$clean"
+                fi
+              done <<< "$block"
+              printf '::error title=%s (%s)::%s\n' "$log" "$kind" "$message"
+            done
+          done
 
       - name: Report the result on the pull request
         if: always()
